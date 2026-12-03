@@ -46,6 +46,11 @@ public class BackgroundManager : MonoBehaviour
         public Vector2 height = Vector2.zero;
         public Vector2 scale = Vector2.one;
 
+        [Header("Rotation")]
+        public float leftYRotation = 0f;
+        public float rightYRotation = 0f;
+        [Min(0f)] public float yRotationJitter = 0f;
+
         [Header("Movement")]
         [Range(0f, 10f)] public float speedMultiplier = 1f;
         public float despawnZ = -60f;
@@ -272,10 +277,20 @@ public class BackgroundManager : MonoBehaviour
         b.side = side;
         b.pos = pos;
 
+        float yRot = side == 0 ? l.leftYRotation : l.rightYRotation;
+        if (l.yRotationJitter > 0f)
+            yRot += Random.Range(-l.yRotationJitter, l.yRotationJitter);
+
+        Quaternion rot = anchor.rotation * Quaternion.Euler(0f, yRot, 0f);
+
         b.go.transform.SetParent(l.containers[side], true);
-        b.go.transform.SetPositionAndRotation(pos, anchor.rotation);
+        b.go.transform.SetPositionAndRotation(pos, rot);
         b.go.transform.localScale = b.baseScale * s;
-        if (b.rb != null) b.rb.position = pos;
+        if (b.rb != null)
+        {
+            b.rb.position = pos;
+            b.rb.rotation = rot;
+        }
 
         b.go.SetActive(true);
         b.active = true;
