@@ -1,15 +1,20 @@
 using System.Collections.Generic;
 using UnityEngine;
 
+
+
 [System.Serializable]
 public class GameData
 {
-    public int coins; 
-  
+    public int coins;
+    public long startTicks = 0;
+    public bool[] rewardClaimed;
+
+    public List<string> ownedItems = new();
 
     public GameData()
     {
-       
-        this.coins = 1000;
+        coins = 1000;
+        startTicks = 0;
     }
 }

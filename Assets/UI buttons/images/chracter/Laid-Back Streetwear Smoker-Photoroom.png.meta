@@ -1,10 +1,10 @@
 fileFormatVersion: 2
-guid: e8322e1c4d5ed33478238a19cc5cb9e8
+guid: 258470fe643d4794f806f8c2984e61c7
 TextureImporter:
   internalIDToNameTable:
   - first:
-      213: -8838574058633883889
-    second: events button_0
+      213: -1894030948939637446
+    second: Laid-Back Streetwear Smoker-Photoroom_0
   externalObjects: {}
   serializedVersion: 13
   mipmaps:
@@ -46,7 +46,7 @@ TextureImporter:
   nPOTScale: 0
   lightmap: 0
   compressionQuality: 50
-  spriteMode: 1
+  spriteMode: 2
   spriteExtrude: 1
   spriteMeshType: 1
   alignment: 0
@@ -113,13 +113,13 @@ TextureImporter:
     serializedVersion: 2
     sprites:
     - serializedVersion: 2
-      name: events button_0
+      name: Laid-Back Streetwear Smoker-Photoroom_0
       rect:
         serializedVersion: 2
         x: 0
         y: 0
-        width: 1536
-        height: 1024
+        width: 1090
+        height: 1443
       alignment: 0
       pivot: {x: 0, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
@@ -128,8 +128,8 @@ TextureImporter:
       physicsShape: []
       tessellationDetail: -1
       bones: []
-      spriteID: f0f0522f8b3175580800000000000000
-      internalID: -8838574058633883889
+      spriteID: a3d5bde03ec07b5e0800000000000000
+      internalID: -1894030948939637446
       vertices: []
       indices: 
       edges: []
@@ -138,7 +138,7 @@ TextureImporter:
     customData: 
     physicsShape: []
     bones: []
-    spriteID: 5e97eb03825dee720800000000000000
+    spriteID: 
     internalID: 0
     vertices: []
     indices: 
@@ -147,7 +147,8 @@ TextureImporter:
     secondaryTextures: []
     spriteCustomMetadata:
       entries: []
-    nameFileIdTable: {}
+    nameFileIdTable:
+      Laid-Back Streetwear Smoker-Photoroom_0: -1894030948939637446
   mipmapLimitGroupName: 
   pSDRemoveMatte: 0
   userData: 
