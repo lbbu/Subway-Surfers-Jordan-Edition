@@ -72,22 +72,38 @@ namespace PowerUpsSystem
         private void SyncWithCurrentState()
         {
             PowerUpEffectsManager manager = PowerUpEffectsManager.Instance;
-            if (manager != null && manager.IsCoffeePotActive && MatchesFilter(manager.ActiveCoffeePotID))
+            if (manager != null)
             {
-                HandlePowerUpStarted(
-                    manager.ActiveCoffeePotID,
-                    manager.ActiveCoffeePotIcon,
-                    manager.CoffeePotTotalDuration,
-                    manager.CoffeePotCurrentMultiplier);
-                HandlePowerUpTick(
-                    manager.ActiveCoffeePotID,
-                    manager.CoffeePotRemainingTime,
-                    manager.CoffeePotTotalDuration);
+                if (manager.IsCoffeePotActive && MatchesFilter(manager.ActiveCoffeePotID))
+                {
+                    HandlePowerUpStarted(
+                        manager.ActiveCoffeePotID,
+                        manager.ActiveCoffeePotIcon,
+                        manager.CoffeePotTotalDuration,
+                        manager.CoffeePotCurrentMultiplier);
+                    HandlePowerUpTick(
+                        manager.ActiveCoffeePotID,
+                        manager.CoffeePotRemainingTime,
+                        manager.CoffeePotTotalDuration);
+                    return;
+                }
+
+                if (manager.IsMagnetActive && MatchesFilter(manager.ActiveMagnetID))
+                {
+                    HandlePowerUpStarted(
+                        manager.ActiveMagnetID,
+                        manager.ActiveMagnetIcon,
+                        manager.MagnetTotalDuration,
+                        1);
+                    HandlePowerUpTick(
+                        manager.ActiveMagnetID,
+                        manager.MagnetRemainingTime,
+                        manager.MagnetTotalDuration);
+                    return;
+                }
             }
-            else
-            {
-                SetPanelVisible(false);
-            }
+
+            SetPanelVisible(false);
         }
 
         private void HandlePowerUpStarted(string id, Sprite icon, float duration, int multiplier)
@@ -107,7 +123,12 @@ namespace PowerUpsSystem
 
             if (multiplierText != null)
             {
-                multiplierText.text = $"{multiplier}x";
+                bool showMultiplier = multiplier > 1;
+                multiplierText.gameObject.SetActive(showMultiplier);
+                if (showMultiplier)
+                {
+                    multiplierText.text = $"{multiplier}x";
+                }
             }
 
             UpdateTimerVisuals(duration, duration);
