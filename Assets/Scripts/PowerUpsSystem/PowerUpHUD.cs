@@ -101,6 +101,20 @@ namespace PowerUpsSystem
                         manager.MagnetTotalDuration);
                     return;
                 }
+
+                if (manager.IsCarpetActive && MatchesFilter(manager.ActiveCarpetID))
+                {
+                    HandlePowerUpStarted(
+                        manager.ActiveCarpetID,
+                        manager.ActiveCarpetIcon,
+                        manager.CarpetTotalDuration,
+                        1);
+                    HandlePowerUpTick(
+                        manager.ActiveCarpetID,
+                        manager.CarpetRemainingTime,
+                        manager.CarpetTotalDuration);
+                    return;
+                }
             }
 
             SetPanelVisible(false);

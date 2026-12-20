@@ -23,6 +23,24 @@ namespace PowerUpsSystem
         [SerializeField] private Vector3 magnetTargetOffset = new(0f, 1f, 0f);
         [SerializeField] private Sprite fallbackMagnetIcon;
 
+        [Header("Flying Carpet Defaults (Mobile Optimized)")]
+        [SerializeField] private string defaultCarpetID = "flying_carpet";
+        [SerializeField, Min(0.1f)] private float fallbackCarpetDuration = 6f;
+        [SerializeField, Min(2f)] private float carpetFlyHeight = 7.5f;
+        [SerializeField, Min(1f)] private float carpetAscendSpeed = 16f;
+        [SerializeField, Min(0f)] private float carpetSpeedBoost = 6f;
+        [SerializeField] private GameObject carpetUnderPlayerVisual;
+        [SerializeField] private Sprite fallbackCarpetIcon;
+
+        [Header("Flying Carpet Sky Coins (Pooled Ring Buffer)")]
+        [SerializeField] private bool spawnSkyCoins = true;
+        [SerializeField, Min(4)] private int skyCoinPoolSize = 24;
+        [SerializeField, Min(1f)] private float skyCoinSpacing = 3f;
+        [SerializeField] private float skyCoinStartZ = 14f;
+        [SerializeField] private float skyCoinDespawnZ = -6f;
+        [SerializeField] private float[] skyCoinLaneX = { -4.5f, 0.5f, 4.5f };
+        [SerializeField, Min(2)] private int skyCoinLineLength = 8;
+
         private bool isCoffeePotActive;
         private string activeCoffeePotID;
         private float coffeePotRemainingTime;
@@ -37,7 +55,23 @@ namespace PowerUpsSystem
         private Sprite activeMagnetIcon;
         private float magnetRadiusSqr;
         private float magnetCollectDistanceSqr;
+
+        private bool isCarpetActive;
+        private string activeCarpetID;
+        private float carpetRemainingTime;
+        private float carpetTotalDuration;
+        private Sprite activeCarpetIcon;
+        private bool wasJumpEnabledBeforeCarpet;
+        private float appliedCarpetSpeedBoost;
+        private Transform skyCoinContainer;
+        private GameObject[] skyCoinPool;
+        private int skyCoinLaneIndex = 1;
+        private int skyCoinsPlacedInLane;
+        private float furthestSkyCoinZ;
+
         private Transform cachedPlayerTransform;
+        private JumpModified cachedJumpModified;
+        private Rigidbody cachedPlayerRb;
 
         public bool IsCoffeePotActive => isCoffeePotActive;
         public string ActiveCoffeePotID => activeCoffeePotID;
@@ -51,6 +85,12 @@ namespace PowerUpsSystem
         public float MagnetRemainingTime => magnetRemainingTime;
         public float MagnetTotalDuration => magnetTotalDuration;
         public Sprite ActiveMagnetIcon => activeMagnetIcon;
+
+        public bool IsCarpetActive => isCarpetActive;
+        public string ActiveCarpetID => activeCarpetID;
+        public float CarpetRemainingTime => carpetRemainingTime;
+        public float CarpetTotalDuration => carpetTotalDuration;
+        public Sprite ActiveCarpetIcon => activeCarpetIcon;
 
         public event Action<string, Sprite, float, int> OnPowerUpStarted;
         public event Action<string, float, float> OnPowerUpTick;
@@ -73,7 +113,7 @@ namespace PowerUpsSystem
 
         private void Update()
         {
-            if (!isCoffeePotActive && !isMagnetActive)
+            if (!isCoffeePotActive && !isMagnetActive && !isCarpetActive)
             {
                 return;
             }
@@ -114,6 +154,21 @@ namespace PowerUpsSystem
                     OnPowerUpTick?.Invoke(activeMagnetID, magnetRemainingTime, magnetTotalDuration);
                 }
             }
+
+            if (isCarpetActive)
+            {
+                carpetRemainingTime -= dt;
+
+                if (carpetRemainingTime <= 0f)
+                {
+                    EndCarpetEffect();
+                }
+                else
+                {
+                    UpdateCarpetFlight(dt);
+                    OnPowerUpTick?.Invoke(activeCarpetID, carpetRemainingTime, carpetTotalDuration);
+                }
+            }
         }
 
         private void OnDisable()
@@ -122,6 +177,11 @@ namespace PowerUpsSystem
             {
                 RestoreScoreModifier();
             }
+
+            if (isCarpetActive)
+            {
+                RestoreCarpetState();
+            }
         }
 
         private void OnDestroy()
@@ -129,6 +189,11 @@ namespace PowerUpsSystem
             if (isCoffeePotActive)
             {
                 RestoreScoreModifier();
+            }
+
+            if (isCarpetActive)
+            {
+                RestoreCarpetState();
             }
 
             if (Instance == this)
@@ -246,10 +311,294 @@ namespace PowerUpsSystem
             OnPowerUpEnded?.Invoke(endedID);
         }
 
+        public void ActivateCarpet(string upgradeID = "flying_carpet")
+        {
+            string resolvedID = string.IsNullOrWhiteSpace(upgradeID) ? defaultCarpetID : upgradeID;
+
+            float duration = fallbackCarpetDuration;
+            Sprite icon = fallbackCarpetIcon;
+
+            if (UpgradesManager.Instance != null)
+            {
+                duration = UpgradesManager.Instance.GetDuration(resolvedID, fallbackCarpetDuration);
+
+                PowerUpUpgradeData data = UpgradesManager.Instance.GetUpgradeData(resolvedID);
+                if (data != null && data.icon != null)
+                {
+                    icon = data.icon;
+                }
+            }
+
+            duration = Mathf.Max(0.1f, duration);
+
+            ResolvePlayerTransform();
+
+            bool newlyActivated = !isCarpetActive;
+            activeCarpetID = resolvedID;
+            activeCarpetIcon = icon;
+            carpetTotalDuration = duration;
+            carpetRemainingTime = duration;
+            isCarpetActive = true;
+
+            if (newlyActivated)
+            {
+                if (cachedJumpModified != null)
+                {
+                    wasJumpEnabledBeforeCarpet = cachedJumpModified.enabled;
+                    cachedJumpModified.enabled = false;
+                }
+
+                if (cachedPlayerRb != null)
+                {
+                    cachedPlayerRb.useGravity = false;
+                    Vector3 vel = cachedPlayerRb.linearVelocity;
+                    cachedPlayerRb.linearVelocity = new Vector3(vel.x, 0f, vel.z);
+                }
+
+                if (carpetSpeedBoost > 0f && ChunkManager.instance != null)
+                {
+                    ChunkManager.instance.chunksSpeed += carpetSpeedBoost;
+                    appliedCarpetSpeedBoost = carpetSpeedBoost;
+                }
+
+                if (carpetUnderPlayerVisual != null)
+                {
+                    carpetUnderPlayerVisual.SetActive(true);
+                }
+
+                if (spawnSkyCoins)
+                {
+                    EnsureSkyCoinPool();
+                    PopulateSkyCoins();
+                }
+            }
+
+            OnPowerUpStarted?.Invoke(activeCarpetID, activeCarpetIcon, carpetTotalDuration, 1);
+            OnPowerUpTick?.Invoke(activeCarpetID, carpetRemainingTime, carpetTotalDuration);
+        }
+
+        public void EndCarpetEffect()
+        {
+            if (!isCarpetActive)
+            {
+                return;
+            }
+
+            string endedID = activeCarpetID;
+            isCarpetActive = false;
+            carpetRemainingTime = 0f;
+            carpetTotalDuration = 0f;
+            activeCarpetID = null;
+            activeCarpetIcon = null;
+
+            RestoreCarpetState();
+            OnPowerUpEnded?.Invoke(endedID);
+        }
+
         public void ResetAllEffects()
         {
             EndCoffeePotEffect();
             EndMagnetEffect();
+            EndCarpetEffect();
+        }
+
+        private void UpdateCarpetFlight(float deltaTime)
+        {
+            if (cachedPlayerTransform == null)
+            {
+                ResolvePlayerTransform();
+                if (cachedPlayerTransform == null)
+                {
+                    return;
+                }
+            }
+
+            Vector3 pos = cachedPlayerTransform.position;
+            float newY = Mathf.MoveTowards(pos.y, carpetFlyHeight, carpetAscendSpeed * deltaTime);
+            cachedPlayerTransform.position = new Vector3(pos.x, newY, pos.z);
+
+            if (cachedPlayerRb != null)
+            {
+                Vector3 vel = cachedPlayerRb.linearVelocity;
+                if (vel.y != 0f)
+                {
+                    cachedPlayerRb.linearVelocity = new Vector3(vel.x, 0f, vel.z);
+                }
+            }
+
+            if (spawnSkyCoins && skyCoinPool != null)
+            {
+                UpdateSkyCoins(deltaTime);
+            }
+        }
+
+        private void RestoreCarpetState()
+        {
+            if (carpetUnderPlayerVisual != null)
+            {
+                carpetUnderPlayerVisual.SetActive(false);
+            }
+
+            HideAllSkyCoins();
+
+            if (appliedCarpetSpeedBoost > 0f && ChunkManager.instance != null)
+            {
+                ChunkManager.instance.chunksSpeed = Mathf.Max(0f, ChunkManager.instance.chunksSpeed - appliedCarpetSpeedBoost);
+                appliedCarpetSpeedBoost = 0f;
+            }
+
+            if (cachedJumpModified != null && wasJumpEnabledBeforeCarpet)
+            {
+                cachedJumpModified.enabled = true;
+            }
+
+            wasJumpEnabledBeforeCarpet = false;
+        }
+
+        private void EnsureSkyCoinPool()
+        {
+            if (skyCoinPool != null || ChunkManager.instance == null || ChunkManager.instance.coinPrefab == null)
+            {
+                return;
+            }
+
+            if (skyCoinContainer == null)
+            {
+                var containerGO = new GameObject("SkyCoinPool");
+                containerGO.transform.SetParent(transform, false);
+                skyCoinContainer = containerGO.transform;
+            }
+
+            int count = Mathf.Max(4, skyCoinPoolSize);
+            skyCoinPool = new GameObject[count];
+
+            for (int i = 0; i < count; i++)
+            {
+                GameObject coin = Instantiate(ChunkManager.instance.coinPrefab, skyCoinContainer);
+                coin.name = $"SkyCoin_{i}";
+
+                // Replace ChunkManager-coupled CoinModified with standalone SkyCoin
+                CoinModified oldCoin = coin.GetComponent<CoinModified>();
+                if (oldCoin != null)
+                {
+                    Destroy(oldCoin);
+                }
+
+                if (coin.GetComponent<SkyCoin>() == null)
+                {
+                    coin.AddComponent<SkyCoin>();
+                }
+
+                coin.SetActive(false);
+                skyCoinPool[i] = coin;
+            }
+        }
+
+        private void PopulateSkyCoins()
+        {
+            if (skyCoinPool == null || skyCoinPool.Length == 0)
+            {
+                return;
+            }
+
+            float baseZ = cachedPlayerTransform != null ? cachedPlayerTransform.position.z + skyCoinStartZ : skyCoinStartZ;
+            skyCoinLaneIndex = (skyCoinLaneX != null && skyCoinLaneX.Length > 0) ? skyCoinLaneX.Length / 2 : 0;
+            skyCoinsPlacedInLane = 0;
+            furthestSkyCoinZ = baseZ - skyCoinSpacing;
+
+            for (int i = 0; i < skyCoinPool.Length; i++)
+            {
+                GameObject coin = skyCoinPool[i];
+                if (coin == null)
+                {
+                    continue;
+                }
+
+                PlaceSkyCoinAtFront(coin);
+            }
+        }
+
+        private void UpdateSkyCoins(float deltaTime)
+        {
+            float speed = ChunkManager.instance != null ? ChunkManager.instance.chunksSpeed : 10f;
+            float moveZ = speed * deltaTime;
+            float playerZ = cachedPlayerTransform != null ? cachedPlayerTransform.position.z : 0f;
+            float despawnThreshold = playerZ + skyCoinDespawnZ;
+            furthestSkyCoinZ -= moveZ;
+
+            for (int i = 0; i < skyCoinPool.Length; i++)
+            {
+                GameObject coin = skyCoinPool[i];
+                if (coin == null)
+                {
+                    continue;
+                }
+
+                if (!coin.activeSelf)
+                {
+                    if (carpetRemainingTime > 1.2f)
+                    {
+                        PlaceSkyCoinAtFront(coin);
+                    }
+                    continue;
+                }
+
+                Vector3 pos = coin.transform.position;
+                pos.z -= moveZ;
+                coin.transform.position = pos;
+
+                if (pos.z < despawnThreshold)
+                {
+                    if (carpetRemainingTime > 1.2f)
+                    {
+                        PlaceSkyCoinAtFront(coin);
+                    }
+                    else
+                    {
+                        coin.SetActive(false);
+                    }
+                }
+            }
+        }
+
+        private void PlaceSkyCoinAtFront(GameObject coin)
+        {
+            if (skyCoinsPlacedInLane >= skyCoinLineLength && skyCoinLaneX != null && skyCoinLaneX.Length > 1)
+            {
+                skyCoinsPlacedInLane = 0;
+                int nextLane = UnityEngine.Random.Range(0, skyCoinLaneX.Length);
+                if (nextLane == skyCoinLaneIndex)
+                {
+                    nextLane = (skyCoinLaneIndex + 1) % skyCoinLaneX.Length;
+                }
+                skyCoinLaneIndex = nextLane;
+            }
+
+            float laneX = (skyCoinLaneX != null && skyCoinLaneX.Length > 0)
+                ? skyCoinLaneX[Mathf.Clamp(skyCoinLaneIndex, 0, skyCoinLaneX.Length - 1)]
+                : 0f;
+
+            furthestSkyCoinZ += skyCoinSpacing;
+            skyCoinsPlacedInLane++;
+
+            coin.transform.position = new Vector3(laneX, carpetFlyHeight + 0.5f, furthestSkyCoinZ);
+            coin.SetActive(true);
+        }
+
+        private void HideAllSkyCoins()
+        {
+            if (skyCoinPool == null)
+            {
+                return;
+            }
+
+            for (int i = 0; i < skyCoinPool.Length; i++)
+            {
+                if (skyCoinPool[i] != null)
+                {
+                    skyCoinPool[i].SetActive(false);
+                }
+            }
         }
 
         private void PullNearbyCoins(float deltaTime)
@@ -340,15 +689,26 @@ namespace PowerUpsSystem
             if (ChunkManager.instance != null && ChunkManager.instance.player != null)
             {
                 cachedPlayerTransform = ChunkManager.instance.player.transform;
-                return;
             }
-
-            if (cachedPlayerTransform == null)
+            else if (cachedPlayerTransform == null)
             {
                 GameObject taggedPlayer = GameObject.FindGameObjectWithTag("Player");
                 if (taggedPlayer != null)
                 {
                     cachedPlayerTransform = taggedPlayer.transform;
+                }
+            }
+
+            if (cachedPlayerTransform != null)
+            {
+                if (cachedJumpModified == null)
+                {
+                    cachedJumpModified = cachedPlayerTransform.GetComponent<JumpModified>();
+                }
+
+                if (cachedPlayerRb == null)
+                {
+                    cachedPlayerRb = cachedPlayerTransform.GetComponent<Rigidbody>();
                 }
             }
         }
