@@ -24,6 +24,11 @@ namespace PowerUpsSystem
 
         private void OnEnable()
         {
+            if(powerUpEntries.Count <= 0)
+            {
+                powerUpEntries.AddRange(PowerUpManager.Instance.powerUpEntries);
+            }
+
             DespawnActive();
 
             if (powerUpEntries == null || powerUpEntries.Count == 0)

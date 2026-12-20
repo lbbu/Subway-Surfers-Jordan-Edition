@@ -57,7 +57,7 @@ GameObject:
   - component: {fileID: 5940215666597499604}
   - component: {fileID: 1908489283855312378}
   - component: {fileID: 7428752456841742752}
-  m_Layer: 0
+  m_Layer: 6
   m_Name: Wheel_FL
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -112,10 +112,10 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 5818052610720575848, guid: 8bffabebc4b84454ba159e22f885a124, type: 3}
-  - {fileID: -399725071235678074, guid: 8bffabebc4b84454ba159e22f885a124, type: 3}
-  - {fileID: 7215921238482886199, guid: 8bffabebc4b84454ba159e22f885a124, type: 3}
-  - {fileID: -9022326411491485778, guid: 8bffabebc4b84454ba159e22f885a124, type: 3}
+  - {fileID: 2100000, guid: 3a463089a8f78e04bbb9320cdb12a147, type: 2}
+  - {fileID: 2100000, guid: e3c1db6c15570e54aa0211c989392751, type: 2}
+  - {fileID: 2100000, guid: a3c7db20c7c4b6c4eac23d2cddfb6c9f, type: 2}
+  - {fileID: 2100000, guid: a7713bb64f7043a4baa4722cf35e6382, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -149,7 +149,7 @@ GameObject:
   m_Component:
   - component: {fileID: 3539344241656340678}
   - component: {fileID: 433025677066020263}
-  m_Layer: 0
+  m_Layer: 7
   m_Name: death box front
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -190,7 +190,7 @@ BoxCollider:
   m_ProvidesContacts: 0
   m_Enabled: 1
   serializedVersion: 3
-  m_Size: {x: 1, y: 1, z: 1}
+  m_Size: {x: 1.2, y: 1.2, z: 1}
   m_Center: {x: 0, y: 0, z: 0}
 --- !u!1 &889546941996837058
 GameObject:
@@ -201,7 +201,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 509925556522971768}
-  m_Layer: 0
+  m_Layer: 6
   m_Name: 'Amman_BRT_Bus '
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -236,7 +236,7 @@ GameObject:
   - component: {fileID: 2047771453193206341}
   - component: {fileID: 1770117095184236876}
   - component: {fileID: 1342523013240998594}
-  m_Layer: 0
+  m_Layer: 6
   m_Name: Body_Shell.001
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -291,27 +291,27 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: -8471218041866189584, guid: 8bffabebc4b84454ba159e22f885a124, type: 3}
-  - {fileID: -5895668725187312881, guid: 8bffabebc4b84454ba159e22f885a124, type: 3}
-  - {fileID: -4982233957040449901, guid: 8bffabebc4b84454ba159e22f885a124, type: 3}
-  - {fileID: 2526955457307744446, guid: 8bffabebc4b84454ba159e22f885a124, type: 3}
-  - {fileID: 4213537008248795580, guid: 8bffabebc4b84454ba159e22f885a124, type: 3}
-  - {fileID: -4059396226323792660, guid: 8bffabebc4b84454ba159e22f885a124, type: 3}
-  - {fileID: -975322619997534639, guid: 8bffabebc4b84454ba159e22f885a124, type: 3}
-  - {fileID: -4330572546952310111, guid: 8bffabebc4b84454ba159e22f885a124, type: 3}
-  - {fileID: -6623525610616273644, guid: 8bffabebc4b84454ba159e22f885a124, type: 3}
-  - {fileID: 7562873611968282673, guid: 8bffabebc4b84454ba159e22f885a124, type: 3}
-  - {fileID: -1068956540411577701, guid: 8bffabebc4b84454ba159e22f885a124, type: 3}
-  - {fileID: 7850049006051833897, guid: 8bffabebc4b84454ba159e22f885a124, type: 3}
-  - {fileID: 2321333056720216174, guid: 8bffabebc4b84454ba159e22f885a124, type: 3}
-  - {fileID: -7786264831224253870, guid: 8bffabebc4b84454ba159e22f885a124, type: 3}
-  - {fileID: 1179413866009982261, guid: 8bffabebc4b84454ba159e22f885a124, type: 3}
-  - {fileID: -4755103221025306054, guid: 8bffabebc4b84454ba159e22f885a124, type: 3}
-  - {fileID: 8562308756655434048, guid: 8bffabebc4b84454ba159e22f885a124, type: 3}
+  - {fileID: 2100000, guid: 8ba7833f2fea2cf44a4a9093cc344681, type: 2}
+  - {fileID: 2100000, guid: f2d9bd08284ca564e89019c79ef49d5e, type: 2}
+  - {fileID: 2100000, guid: f67af8362055dc048b8689a746698ce8, type: 2}
+  - {fileID: 2100000, guid: 1b19c3087553ea643a7c0ce4ee349209, type: 2}
+  - {fileID: 2100000, guid: faf28ad29db83fb48979ad0be0f84279, type: 2}
+  - {fileID: 2100000, guid: 7fcabc07a060304468114cbfe4db6dfb, type: 2}
+  - {fileID: 2100000, guid: c5dcd7f69f793c14e91269c0e5e737b6, type: 2}
+  - {fileID: 2100000, guid: eea72af033feac1489b1affde0159b3a, type: 2}
+  - {fileID: 2100000, guid: 304c7ff34e3b3754b9996efba272aa5d, type: 2}
+  - {fileID: 2100000, guid: 03aacb05b9bae5a4685c2761ef3d2c1d, type: 2}
+  - {fileID: 2100000, guid: a3f8a28c5d3f73e4bae8773878403bd8, type: 2}
+  - {fileID: 2100000, guid: d0bb5b34433a29b4585394a85e758833, type: 2}
+  - {fileID: 2100000, guid: eab545725861f9641915e6d0a99fd6f5, type: 2}
+  - {fileID: 2100000, guid: 0720aecf32566bc4c93c6f1826bf9de5, type: 2}
+  - {fileID: 2100000, guid: 86fc12200ed08a94fbe35fae4c9897b3, type: 2}
+  - {fileID: 2100000, guid: d3fe7d8deca585544b16d01d4187365c, type: 2}
+  - {fileID: 2100000, guid: 2dac460bacae53540ad6918e82ce1bac, type: 2}
   - {fileID: 1017771846867946701, guid: 8bffabebc4b84454ba159e22f885a124, type: 3}
-  - {fileID: 4309783939123410321, guid: 8bffabebc4b84454ba159e22f885a124, type: 3}
-  - {fileID: -1561258858902496634, guid: 8bffabebc4b84454ba159e22f885a124, type: 3}
-  - {fileID: -3882352680564961123, guid: 8bffabebc4b84454ba159e22f885a124, type: 3}
+  - {fileID: 2100000, guid: ea831c9cb521ef74d84c06757296eea2, type: 2}
+  - {fileID: 2100000, guid: 0bc036a37bb17784e8ec682149e00135, type: 2}
+  - {fileID: 2100000, guid: 0e34c40557899df488517e7f3d08f797, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -362,7 +362,7 @@ Transform:
   serializedVersion: 2
   m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
   m_LocalPosition: {x: 101.57, y: -0, z: 109.017296}
-  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_LocalScale: {x: 1.5, y: 1.5, z: 2}
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 3539344241656340678}
@@ -402,7 +402,7 @@ GameObject:
   m_Component:
   - component: {fileID: 3363888579273981752}
   - component: {fileID: 3743918954203551023}
-  m_Layer: 0
+  m_Layer: 7
   m_Name: death box front (1)
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -418,7 +418,7 @@ Transform:
   m_GameObject: {fileID: 6903842410983173431}
   serializedVersion: 2
   m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
-  m_LocalPosition: {x: 0.037, y: 1.708, z: -2.59}
+  m_LocalPosition: {x: 0.037, y: 1.708, z: -2.85}
   m_LocalScale: {x: 2.5165105, y: 2.2232084, z: 0.3085857}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -443,5 +443,5 @@ BoxCollider:
   m_ProvidesContacts: 0
   m_Enabled: 1
   serializedVersion: 3
-  m_Size: {x: 1, y: 1, z: 1}
+  m_Size: {x: 1.2, y: 1.2, z: 1}
   m_Center: {x: 0, y: 0, z: 0}
