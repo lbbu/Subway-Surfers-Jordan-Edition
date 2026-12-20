@@ -29,7 +29,10 @@ public class ChunkManager : MonoBehaviour
     public float gravity = 0f;
 
     public float accelarate = 0.1f;
+    public float maxChunkSpeed = 35f;
     public float chunkOffset = 30f;
+
+    private readonly Dictionary<GameObject, Rigidbody> cachedChunkBodies = new();
 
     private float localChunkSpd = 0f;
     private float localAccelerate = 0f;
@@ -113,6 +116,84 @@ public class ChunkManager : MonoBehaviour
     }
 
     private void FixedUpdate()
+    {
+        // --- TOGGLE: Comment NEW and uncomment ORIGINAL to revert ---
+        FixedUpdate_New();
+        // FixedUpdate_Original();
+    }
+
+    // [NEW] Uses Time.fixedDeltaTime, speed cap, and cached Rigidbodies (mobile-friendly, zero GetComponent per frame)
+    private void FixedUpdate_New()
+    {
+        if (!startGame) return;
+
+        chunksSpeed += accelarate * Time.fixedDeltaTime;
+        if (maxChunkSpeed > 0f && chunksSpeed > maxChunkSpeed)
+            chunksSpeed = maxChunkSpeed;
+
+        float movement = chunksSpeed * Time.fixedDeltaTime;
+
+        ScoreManagerModified.instance.UpdateScore(Mathf.RoundToInt(movement * 10));
+
+        if (loadedChunks.Count < activeChunk + 1)
+        {
+            if (Chunks.Count <= 0) return;
+
+            int indx = Random.Range(0, Chunks.Count - 1);
+            GameObject obj = Chunks[indx];
+
+            Vector3 lastActiveChPos = loadedChunks[loadedChunks.Count - 1].transform.position;
+            loadedChunks.Add(obj);
+            obj.SetActive(true);
+            obj.transform.position = new Vector3(lastActiveChPos.x, lastActiveChPos.y, lastActiveChPos.z + chunkOffset);
+            obj.GetComponent<ChunkParent>().ActivateChunk();
+            Chunks.RemoveAt(indx);
+        }
+        if (safeChunk != null && safeChunk.activeSelf)
+        {
+            Vector3 pos = safeChunk.transform.position;
+            pos.z -= movement;
+            safeChunk.transform.position = pos;
+            if (pos.z < -60)
+            {
+                safeChunk.SetActive(false);
+            }
+        }
+        for (int i = loadedChunks.Count - 1; i >= 0; i--)
+        {
+            GameObject chunkObj = loadedChunks[i];
+            Vector3 pos = chunkObj.transform.position;
+            pos.z -= movement;
+
+            Rigidbody chunkRb = GetCachedChunkBody(chunkObj);
+            if (chunkRb != null)
+                chunkRb.MovePosition(pos);
+            else
+                chunkObj.transform.position = pos;
+
+            if (pos.z < -60)
+            {
+                chunkObj.GetComponent<ChunkParent>().HideChunk();
+                chunkObj.SetActive(false);
+                Chunks.Add(chunkObj);
+                loadedChunks.RemoveAt(i);
+            }
+        }
+        BackgroundManager.instance.Move(movement - 0.001f);
+    }
+
+    private Rigidbody GetCachedChunkBody(GameObject chunkObj)
+    {
+        if (!cachedChunkBodies.TryGetValue(chunkObj, out Rigidbody body))
+        {
+            body = chunkObj.GetComponent<Rigidbody>();
+            cachedChunkBodies[chunkObj] = body;
+        }
+        return body;
+    }
+
+    // [ORIGINAL]
+    private void FixedUpdate_Original()
     {
         if (!startGame) return;
 

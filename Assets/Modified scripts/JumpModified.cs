@@ -109,6 +109,43 @@ public class JumpModified : MonoBehaviour
 
     private void ApplyGravity()
     {
+        // --- TOGGLE: Comment NEW and uncomment ORIGINAL to revert ---
+        ApplyGravity_New();
+        // ApplyGravity_Original();
+    }
+
+    // [NEW] Uses Time.fixedDeltaTime inside FixedUpdate and pauses gravity during controlled slide fast-drop
+    private void ApplyGravity_New()
+    {
+        if (PlayerMovementModified.isSlideFalling)
+        {
+            velocityY = 0f;
+            return;
+        }
+
+        if (isGrounded)
+        {
+            if (rb.linearVelocity.y < 0f)
+                rb.linearVelocity = new Vector3(rb.linearVelocity.x, 0f, rb.linearVelocity.z);
+            return;
+        }
+
+        velocityY += gravity * Time.fixedDeltaTime;
+        rb.linearVelocity = new Vector3(rb.linearVelocity.x, velocityY, rb.linearVelocity.z);
+    }
+
+    public void ResetVerticalVelocity()
+    {
+        velocityY = 0f;
+        jumping = false;
+        leftGround = false;
+        if (rb != null)
+            rb.linearVelocity = new Vector3(rb.linearVelocity.x, 0f, rb.linearVelocity.z);
+    }
+
+    // [ORIGINAL]
+    private void ApplyGravity_Original()
+    {
         if (isGrounded) { return; } // الاعتماد على Raycast بدلاً من الارتفاع الثابت
         velocityY += gravity * Time.deltaTime;
         rb.linearVelocity = new Vector3(rb.linearVelocity.x, velocityY, rb.linearVelocity.z);

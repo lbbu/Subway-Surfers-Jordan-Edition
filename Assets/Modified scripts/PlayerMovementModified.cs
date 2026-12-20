@@ -120,15 +120,73 @@ public class PlayerMovementModified : MonoBehaviour
     float stumbleTimer;
     bool IsStumbling => stumbleTimer > 0f;
 
+    [Header("Anti-Clipping Settings (NEW)")]
+    [SerializeField] private float minLaneChangeDuration = 0.16f;
+    [SerializeField] private float sideCastSkin = 0.05f;
+    [SerializeField] private float slideFastDropSpeed = 28f;
+
+    public static bool isSlideFalling = false;
+
+    private JumpModified cachedJumpModified;
+    private bool isChangingLane = false;
+    private bool isBouncingBack = false;
+    private int previousLane = 1;
+    private float laneMoveStartX;
+    private float laneMoveTargetX;
+    private float laneMoveElapsed;
+    private float laneMoveDuration;
+    private bool bounceFatal = false;
+    private Tween slideFallTween;
+
     void FixedUpdate()
+    {
+        // --- TOGGLE: Comment NEW and uncomment ORIGINAL to revert ---
+        FixedUpdate_New();
+        // FixedUpdate_Original();
+    }
+
+    // [NEW] Mobile-friendly sweep FrontHit + continuous side-check during lane changes + anti-sink slide drop
+    void FixedUpdate_New()
     {
         if (!isAllowToMove) return;
 
         if (stumbleTimer > 0f) stumbleTimer -= Time.fixedDeltaTime;
 
-        if (FrontHit()) Die();
+        UpdateSlideDrop_New();
+        UpdateLaneMove_New();
+
+        if (FrontHit_New()) Die();
     }
-    bool FrontHit()
+
+    // [ORIGINAL]
+    void FixedUpdate_Original()
+    {
+        if (!isAllowToMove) return;
+
+        if (stumbleTimer > 0f) stumbleTimer -= Time.fixedDeltaTime;
+
+        if (FrontHit_Original()) Die();
+    }
+
+    // [NEW] Swept CapsuleCast covering the chunk distance moved in one physics step (prevents high-speed tunneling)
+    bool FrontHit_New()
+    {
+        float stepDist = (ChunkManager.instance != null ? ChunkManager.instance.chunksSpeed : 0f) * Time.fixedDeltaTime;
+        float castDist = Mathf.Max(0.05f, forwardOffset + stepDist);
+
+        Vector3 basePos = rb != null ? rb.position : transform.position;
+        float h = playerCollider.height;
+        Vector3 bottom = basePos + Vector3.up * (stepHeight + radius);
+        Vector3 top = basePos + Vector3.up * Mathf.Max(h - radius, stepHeight + radius);
+
+        if (Physics.CheckCapsule(bottom, top, radius * 0.95f, obstacleMask, QueryTriggerInteraction.Ignore))
+            return true;
+
+        return Physics.CapsuleCast(bottom, top, radius, Vector3.forward, out _, castDist, obstacleMask, QueryTriggerInteraction.Ignore);
+    }
+
+    // [ORIGINAL]
+    bool FrontHit_Original()
     {
         Vector3 basePos = transform.position + transform.forward * forwardOffset;
 
@@ -144,6 +202,11 @@ public class PlayerMovementModified : MonoBehaviour
 
     bool SideCast(Vector3 dir, float dist, out RaycastHit hit)
     {
+        return SideCast(dir, dist, whatIsGround, out hit);
+    }
+
+    bool SideCast(Vector3 dir, float dist, LayerMask mask, out RaycastHit hit)
+    {
         Vector3 basePos = rb.position;
         float h = playerCollider.height;
 
@@ -151,7 +214,7 @@ public class PlayerMovementModified : MonoBehaviour
         Vector3 top = basePos + Vector3.up * Mathf.Max(h - sideRadius, sideStepHeight + sideRadius);
 
         return Physics.CapsuleCast(bottom, top, sideRadius, dir, out hit, dist,
-                                   whatIsGround, QueryTriggerInteraction.Ignore);
+                                   mask, QueryTriggerInteraction.Ignore);
     }
     bool OnSideHit()
     {
@@ -166,6 +229,11 @@ public class PlayerMovementModified : MonoBehaviour
     {
         isAllowToMove = false;
         laneTween?.Kill();
+        slideFallTween?.Kill();
+        isChangingLane = false;
+        isBouncingBack = false;
+        isSlideFalling = false;
+        stubmle = false;
 
         playerAnimator.enabled = false;
         playerCollider.enabled = false;
@@ -199,7 +267,13 @@ public class PlayerMovementModified : MonoBehaviour
 
         CancelSlide();
         isSliding = false;
+        isSlideFalling = false;
         isAllowToMove = false;
+        isChangingLane = false;
+        isBouncingBack = false;
+        stubmle = false;
+        currentLane = 1;
+        previousLane = 1;
 
         playerAnimator.ResetTrigger("Slide");
         playerAnimator.ResetTrigger("Jump");
@@ -265,6 +339,134 @@ public class PlayerMovementModified : MonoBehaviour
     private bool hitObsticle = false;
     private bool stubmle = false;
     private void ChangeLane(int direction)
+    {
+        // --- TOGGLE: Comment NEW and uncomment ORIGINAL to revert ---
+        ChangeLane_New(direction);
+        // ChangeLane_Original(direction);
+    }
+
+    // [NEW] Snappy, physics-stepped lane change with continuous side collision checks (prevents clipping into buses)
+    private void ChangeLane_New(int direction)
+    {
+        if (!isAllowToMove) return;
+        if (stubmle || isBouncingBack) return;
+
+        int targetLane = Mathf.Clamp(currentLane + direction, 0, laneX.Length - 1);
+        if (targetLane == currentLane) return;
+
+        laneTween?.Kill();
+
+        float startX = rb.position.x;
+        float targetX = laneX[targetLane];
+        float travelDist = Mathf.Abs(targetX - startX);
+        if (travelDist < 0.01f) return;
+
+        Vector3 rayDir = targetX > startX ? Vector3.right : Vector3.left;
+        LayerMask sideMask = obstacleMask | whatIsGround;
+
+        // Fast duration that tightens slightly at high speeds
+        float speedFactor = ChunkManager.instance != null ? Mathf.Clamp01((ChunkManager.instance.chunksSpeed - 10f) / 25f) : 0f;
+        float effectiveDuration = Mathf.Lerp(Mathf.Min(laneChangeDuration, 0.25f), minLaneChangeDuration, speedFactor);
+
+        // Immediate side check before starting the move
+        if (SideCast(rayDir, Mathf.Min(travelDist, sideRadius + sideCastSkin + 0.15f), sideMask, out RaycastHit immediateHit))
+        {
+            StartSideBounce_New(currentLane, immediateHit.distance, direction, effectiveDuration);
+            return;
+        }
+
+        previousLane = currentLane;
+        currentLane = targetLane;
+        laneMoveStartX = startX;
+        laneMoveTargetX = targetX;
+        laneMoveElapsed = 0f;
+        laneMoveDuration = Mathf.Max(0.05f, effectiveDuration);
+        isChangingLane = true;
+    }
+
+    private void UpdateLaneMove_New()
+    {
+        if (!isChangingLane && !isBouncingBack) return;
+
+        laneMoveElapsed += Time.fixedDeltaTime;
+        float t = Mathf.Clamp01(laneMoveElapsed / laneMoveDuration);
+        // OutQuad ease matching original feel
+        float easedT = 1f - (1f - t) * (1f - t);
+        float desiredX = Mathf.Lerp(laneMoveStartX, laneMoveTargetX, easedT);
+        float deltaX = desiredX - rb.position.x;
+
+        if (!isBouncingBack && Mathf.Abs(deltaX) > 0.0001f)
+        {
+            Vector3 moveDir = deltaX > 0f ? Vector3.right : Vector3.left;
+            LayerMask sideMask = obstacleMask | whatIsGround;
+            float checkDist = Mathf.Abs(deltaX) + sideCastSkin;
+
+            if (SideCast(moveDir, checkDist, sideMask, out RaycastHit hit))
+            {
+                // Obstacle entered lane mid-switch -> stop before clipping and bounce back to previousLane
+                float safeAdvance = Mathf.Max(0f, hit.distance - sideCastSkin);
+                Vector3 contactPos = rb.position + moveDir * safeAdvance;
+                rb.MovePosition(contactPos);
+
+                StartSideBounce_New(previousLane, 0f, deltaX > 0f ? 1 : -1, laneMoveDuration);
+                return;
+            }
+        }
+
+        Vector3 nextPos = new Vector3(desiredX, rb.position.y, rb.position.z);
+        rb.MovePosition(nextPos);
+
+        if (t >= 1f)
+        {
+            rb.position = new Vector3(laneMoveTargetX, rb.position.y, rb.position.z);
+            var v = rb.linearVelocity;
+            rb.linearVelocity = new Vector3(0f, v.y, v.z);
+
+            if (isBouncingBack)
+            {
+                isBouncingBack = false;
+                stubmle = false;
+                if (bounceFatal)
+                {
+                    bounceFatal = false;
+                    Die();
+                }
+            }
+            else
+            {
+                isChangingLane = false;
+            }
+        }
+    }
+
+    private void StartSideBounce_New(int returnLaneIndex, float hitDistance, int direction, float refDuration)
+    {
+        isChangingLane = false;
+        isBouncingBack = true;
+        stubmle = true;
+
+        bounceFatal = OnSideHit();
+        if (CameraShakeManager.instance != null)
+            CameraShakeManager.instance.PlayBump();
+
+        currentLane = returnLaneIndex;
+        laneMoveStartX = rb.position.x;
+        laneMoveTargetX = laneX[returnLaneIndex];
+        laneMoveElapsed = 0f;
+        float backDist = Mathf.Abs(laneMoveTargetX - laneMoveStartX);
+        laneMoveDuration = Mathf.Clamp(backDist / 20f, 0.08f, refDuration);
+
+        if (bounceFatal && backDist < 0.05f)
+        {
+            isBouncingBack = false;
+            stubmle = false;
+            bounceFatal = false;
+            Die();
+        }
+    }
+
+    // [ORIGINAL]
+    private void ChangeLane_Original(int direction)
     {
         if (!isAllowToMove) return;
         if (stubmle) return;
@@ -386,7 +588,9 @@ public class PlayerMovementModified : MonoBehaviour
         // منع التزحلق إذا كان اللاعب يتزحلق مسبقاً أو غير مسموح له بالحركة
         if (!isAllowToMove || isSliding) return;
 
-        slideRoutine = StartCoroutine(SlideDown());
+        // --- TOGGLE: Comment NEW and uncomment ORIGINAL to revert ---
+        slideRoutine = StartCoroutine(SlideDown_New());
+        // slideRoutine = StartCoroutine(SlideDown_Original());
     }
     void CancelSlide()
     {
@@ -396,8 +600,11 @@ public class PlayerMovementModified : MonoBehaviour
             slideRoutine = null;
         }
 
-        rb.DOKill();   // stop the DOMoveY fall tween from the slide
+        // --- TOGGLE: Kill only slideFallTween so lane change isn't interrupted ---
+        slideFallTween?.Kill();
+        // rb.DOKill(); // [ORIGINAL] stop the DOMoveY fall tween from the slide
         isSliding = false;
+        isSlideFalling = false;
 
         if (playerCollider != null)
         {
@@ -411,14 +618,126 @@ public class PlayerMovementModified : MonoBehaviour
 
         if (!isAllowToMove) { return; }
 
-        // نظام حماية (Failsafe): إذا سقط اللاعب تحت الخريطة يتم إعادته للسطح
-        if (transform.position.y < -5)
+        // --- TOGGLE: Tighter failsafe (y < 0) so player never sinks below the street ---
+        if (transform.position.y < -0.05f)
         {
-            transform.position = new Vector3(transform.position.x, 0, transform.position.z);
+            transform.position = new Vector3(transform.position.x, 0f, transform.position.z);
+            if (rb != null && rb.linearVelocity.y < 0f)
+                rb.linearVelocity = new Vector3(rb.linearVelocity.x, 0f, rb.linearVelocity.z);
+        }
+        // [ORIGINAL]
+        // if (transform.position.y < -5)
+        // {
+        //     transform.position = new Vector3(transform.position.x, 0, transform.position.z);
+        // }
+    }
+
+    // [NEW] Physics-safe slide: preserves capsule bottom at feet, no DOMoveY/gravity conflict, clamps to ground/bus roof
+    IEnumerator SlideDown_New()
+    {
+        isSliding = true;
+
+        if (cachedJumpModified == null)
+            cachedJumpModified = GetComponent<JumpModified>();
+
+        if (playerAnimator != null)
+        {
+            playerAnimator.ResetTrigger("Run");
+            playerAnimator.ResetTrigger("Jump");
+            playerAnimator.SetTrigger("Slide");
+        }
+
+        // Keep bottom of capsule aligned with the original foot position so player never drops into floor
+        if (playerCollider != null)
+        {
+            float originalBottom = originalColliderCenter.y - originalColliderHeight * 0.5f;
+            playerCollider.height = slideColliderHeight;
+            playerCollider.center = new Vector3(
+                originalColliderCenter.x,
+                originalBottom + slideColliderHeight * 0.5f,
+                originalColliderCenter.z
+            );
+        }
+
+        // If airborne, trigger controlled fast drop handled in FixedUpdate (no DOMoveY conflict)
+        Vector3 rayOrigin = rb.position + Vector3.up * 0.6f;
+        if (Physics.Raycast(rayOrigin, Vector3.down, out RaycastHit hitInfo, 15f, whatIsGround, QueryTriggerInteraction.Ignore))
+        {
+            if (rb.position.y > hitInfo.point.y + 0.08f)
+            {
+                isSlideFalling = true;
+                if (cachedJumpModified != null)
+                    cachedJumpModified.ResetVerticalVelocity();
+                else if (rb != null)
+                    rb.linearVelocity = new Vector3(rb.linearVelocity.x, 0f, rb.linearVelocity.z);
+            }
+        }
+
+        yield return new WaitForSeconds(slideDuration);
+
+        isSlideFalling = false;
+
+        if (playerCollider != null)
+        {
+            playerCollider.height = originalColliderHeight;
+            playerCollider.center = originalColliderCenter;
+        }
+        GoBackToRunning();
+        isSliding = false;
+    }
+
+    // [NEW] Runs inside FixedUpdate_New to drop fast when sliding in air and clamp safely above road/bus roofs
+    private void UpdateSlideDrop_New()
+    {
+        if (!isSliding && !isSlideFalling) return;
+
+        Vector3 pos = rb.position;
+        Vector3 rayOrigin = pos + Vector3.up * 0.6f;
+
+        if (Physics.Raycast(rayOrigin, Vector3.down, out RaycastHit hitInfo, 15f, whatIsGround, QueryTriggerInteraction.Ignore))
+        {
+            float surfaceY = hitInfo.point.y;
+
+            if (isSlideFalling)
+            {
+                float nextY = Mathf.MoveTowards(pos.y, surfaceY, slideFastDropSpeed * Time.fixedDeltaTime);
+                rb.position = new Vector3(pos.x, nextY, pos.z);
+                rb.linearVelocity = new Vector3(rb.linearVelocity.x, 0f, rb.linearVelocity.z);
+
+                if (nextY <= surfaceY + 0.01f)
+                {
+                    rb.position = new Vector3(pos.x, surfaceY, pos.z);
+                    isSlideFalling = false;
+                    if (cachedJumpModified != null)
+                        cachedJumpModified.ResetVerticalVelocity();
+                }
+            }
+            else if (pos.y < surfaceY)
+            {
+                // Prevent sinking below road or bus roof while sliding
+                rb.position = new Vector3(pos.x, surfaceY, pos.z);
+                if (rb.linearVelocity.y < 0f)
+                    rb.linearVelocity = new Vector3(rb.linearVelocity.x, 0f, rb.linearVelocity.z);
+                if (cachedJumpModified != null)
+                    cachedJumpModified.ResetVerticalVelocity();
+            }
+        }
+        else if (isSlideFalling)
+        {
+            float nextY = Mathf.Max(0f, pos.y - slideFastDropSpeed * Time.fixedDeltaTime);
+            rb.position = new Vector3(pos.x, nextY, pos.z);
+            rb.linearVelocity = new Vector3(rb.linearVelocity.x, 0f, rb.linearVelocity.z);
+            if (nextY <= 0.01f)
+            {
+                isSlideFalling = false;
+                if (cachedJumpModified != null)
+                    cachedJumpModified.ResetVerticalVelocity();
+            }
         }
     }
 
-    IEnumerator SlideDown()
+    // [ORIGINAL]
+    IEnumerator SlideDown_Original()
     {
         isSliding = true;
 
@@ -450,7 +769,8 @@ public class PlayerMovementModified : MonoBehaviour
                 rb.linearVelocity = new Vector3(rb.linearVelocity.x, 0, rb.linearVelocity.z);
 
                 // استخدام rb.DOMoveY بدلاً من transform.DOMoveY لمنع الاختراق الفيزيائي (Tunneling)
-                rb.DOMoveY(targetYPosition, fallDuration).SetEase(Ease.Linear);
+                slideFallTween?.Kill();
+                slideFallTween = rb.DOMoveY(targetYPosition, fallDuration).SetEase(Ease.Linear).SetUpdate(UpdateType.Fixed);
             }
         }
 
