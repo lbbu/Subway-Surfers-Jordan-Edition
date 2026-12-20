@@ -11,6 +11,7 @@ namespace PowerUpsSystem
         [SerializeField] private string defaultCoffeePotID = "coffee_pot";
         [SerializeField, Min(0.1f)] private float fallbackDuration = 5f;
         [SerializeField, Min(1)] private int fallbackMultiplier = 2;
+        [SerializeField, Min(0f)] private float coffeePotSpeedBoost = 2f;
         [SerializeField] private Sprite fallbackCoffeePotIcon;
 
         [Header("Magnet Defaults (Mobile Optimized)")]
@@ -47,6 +48,8 @@ namespace PowerUpsSystem
         private float coffeePotTotalDuration;
         private int coffeePotCurrentMultiplier = 1;
         private Sprite activeCoffeePotIcon;
+        private float appliedCoffeePotSpeedBoost;
+        private float appliedCoffeePotMaxSpeedBoost;
 
         private bool isMagnetActive;
         private string activeMagnetID;
@@ -175,7 +178,7 @@ namespace PowerUpsSystem
         {
             if (isCoffeePotActive)
             {
-                RestoreScoreModifier();
+                RestoreCoffeePotState();
             }
 
             if (isCarpetActive)
@@ -188,7 +191,7 @@ namespace PowerUpsSystem
         {
             if (isCoffeePotActive)
             {
-                RestoreScoreModifier();
+                RestoreCoffeePotState();
             }
 
             if (isCarpetActive)
@@ -225,6 +228,7 @@ namespace PowerUpsSystem
             duration = Mathf.Max(0.1f, duration);
             multiplier = Mathf.Max(1, multiplier);
 
+            bool newlyActivated = !isCoffeePotActive;
             activeCoffeePotID = resolvedID;
             activeCoffeePotIcon = icon;
             coffeePotTotalDuration = duration;
@@ -235,6 +239,15 @@ namespace PowerUpsSystem
             if (ScoreManagerModified.instance != null)
             {
                 ScoreManagerModified.instance.scoreModifier = multiplier;
+            }
+
+            if (newlyActivated && coffeePotSpeedBoost > 0f && ChunkManager.instance != null)
+            {
+                ChunkManager.instance.maxChunkSpeed += coffeePotSpeedBoost;
+                appliedCoffeePotMaxSpeedBoost = coffeePotSpeedBoost;
+
+                ChunkManager.instance.chunksSpeed += coffeePotSpeedBoost;
+                appliedCoffeePotSpeedBoost = coffeePotSpeedBoost;
             }
 
             OnPowerUpStarted?.Invoke(activeCoffeePotID, activeCoffeePotIcon, coffeePotTotalDuration, coffeePotCurrentMultiplier);
@@ -256,8 +269,38 @@ namespace PowerUpsSystem
             activeCoffeePotID = null;
             activeCoffeePotIcon = null;
 
-            RestoreScoreModifier();
+            RestoreCoffeePotState();
             OnPowerUpEnded?.Invoke(endedID);
+        }
+
+        private void RestoreCoffeePotState()
+        {
+            RestoreScoreModifier();
+
+            if (ChunkManager.instance != null)
+            {
+                if (appliedCoffeePotMaxSpeedBoost > 0f)
+                {
+                    ChunkManager.instance.maxChunkSpeed = Mathf.Max(0f, ChunkManager.instance.maxChunkSpeed - appliedCoffeePotMaxSpeedBoost);
+                    appliedCoffeePotMaxSpeedBoost = 0f;
+                }
+
+                if (appliedCoffeePotSpeedBoost > 0f)
+                {
+                    ChunkManager.instance.chunksSpeed = Mathf.Max(0f, ChunkManager.instance.chunksSpeed - appliedCoffeePotSpeedBoost);
+                    appliedCoffeePotSpeedBoost = 0f;
+                }
+
+                if (ChunkManager.instance.maxChunkSpeed > 0f && ChunkManager.instance.chunksSpeed > ChunkManager.instance.maxChunkSpeed)
+                {
+                    ChunkManager.instance.chunksSpeed = ChunkManager.instance.maxChunkSpeed;
+                }
+            }
+            else
+            {
+                appliedCoffeePotMaxSpeedBoost = 0f;
+                appliedCoffeePotSpeedBoost = 0f;
+            }
         }
 
         public void ActivateMagnet(string upgradeID = "magnet")
