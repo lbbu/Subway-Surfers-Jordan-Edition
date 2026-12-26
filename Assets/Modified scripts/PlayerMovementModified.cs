@@ -53,6 +53,11 @@ public class PlayerMovementModified : MonoBehaviour
 
     Rigidbody[] boneBodies;
     Collider[] boneColliders;
+    Transform[] rigTransforms;
+    Vector3[] rigInitialLocalPositions;
+    Quaternion[] rigInitialLocalRotations;
+    Vector3[] rigInitialLocalScales;
+
     private void Awake()
     {
         // جلب المكونات المرتبطة باللاعب تلقائياً إذا لم يتم سحبها في الـ Inspector
@@ -73,6 +78,19 @@ public class PlayerMovementModified : MonoBehaviour
 
         boneBodies = System.Array.FindAll(GetComponentsInChildren<Rigidbody>(), r => r != rb);
         boneColliders = System.Array.FindAll(GetComponentsInChildren<Collider>(), c => c != playerCollider);
+
+        // Cache pristine bind/rest pose of every rig bone so Revive() fully undoes ragdoll displacement
+        Transform rigRoot = playerAnimator != null ? playerAnimator.transform : transform;
+        rigTransforms = rigRoot.GetComponentsInChildren<Transform>(true);
+        rigInitialLocalPositions = new Vector3[rigTransforms.Length];
+        rigInitialLocalRotations = new Quaternion[rigTransforms.Length];
+        rigInitialLocalScales = new Vector3[rigTransforms.Length];
+        for (int i = 0; i < rigTransforms.Length; i++)
+        {
+            rigInitialLocalPositions[i] = rigTransforms[i].localPosition;
+            rigInitialLocalRotations[i] = rigTransforms[i].localRotation;
+            rigInitialLocalScales[i] = rigTransforms[i].localScale;
+        }
 
         idleBlendHash = Animator.StringToHash(idleBlendParameter);
         idleStateHash = Animator.StringToHash(idleStateName);
@@ -124,6 +142,10 @@ public class PlayerMovementModified : MonoBehaviour
     [SerializeField] private float minLaneChangeDuration = 0.16f;
     [SerializeField] private float sideCastSkin = 0.05f;
     [SerializeField] private float slideFastDropSpeed = 28f;
+    [SerializeField] private float maxRampStepUp = 0.95f;
+    [SerializeField] private float rampProbeUpOffset = 1.25f;
+    [SerializeField] private float rampLookAheadMargin = 0.25f;
+    [SerializeField] private float minWalkableNormalY = 0.45f;
 
     public static bool isSlideFalling = false;
 
@@ -145,7 +167,7 @@ public class PlayerMovementModified : MonoBehaviour
         // FixedUpdate_Original();
     }
 
-    // [NEW] Mobile-friendly sweep FrontHit + continuous side-check during lane changes + anti-sink slide drop
+    // [NEW] Mobile-friendly ramp follow + anti-sink slide drop + continuous side-check + sweep FrontHit
     void FixedUpdate_New()
     {
         if (!isAllowToMove) return;
@@ -154,8 +176,70 @@ public class PlayerMovementModified : MonoBehaviour
 
         UpdateSlideDrop_New();
         UpdateLaneMove_New();
+        UpdateRampFollow_New();
 
         if (FrontHit_New()) Die();
+    }
+
+    // [NEW] Lightweight downward Raycast ramp follower so kinematic stairs/bus-roof transitions never clip the player
+    private void UpdateRampFollow_New()
+    {
+        if (isSlideFalling) return;
+
+        if (PowerUpsSystem.PowerUpEffectsManager.Instance != null &&
+            PowerUpsSystem.PowerUpEffectsManager.Instance.IsCarpetActive)
+            return;
+
+        if (cachedJumpModified == null)
+            cachedJumpModified = GetComponent<JumpModified>();
+
+        if (cachedJumpModified != null && cachedJumpModified.IsAscendingJump)
+            return;
+
+        Vector3 pos = rb != null ? rb.position : transform.position;
+        float stepDist = (ChunkManager.instance != null ? ChunkManager.instance.chunksSpeed : 0f) * Time.fixedDeltaTime;
+        float probeDist = rampProbeUpOffset + 0.35f;
+
+        float bestY = pos.y;
+        bool foundHigherWalkable = false;
+
+        // Probe directly under feet and one physics step ahead to smoothly ride incoming kinematic ramps & bus-roof lips
+        for (int i = 0; i < 2; i++)
+        {
+            float zOffset = i == 0 ? 0f : (stepDist + rampLookAheadMargin);
+            Vector3 origin = new Vector3(pos.x, pos.y + rampProbeUpOffset, pos.z + zOffset);
+
+            if (Physics.Raycast(origin, Vector3.down, out RaycastHit hit, probeDist, whatIsGround, QueryTriggerInteraction.Ignore))
+            {
+                if (hit.normal.y >= minWalkableNormalY)
+                {
+                    float deltaY = hit.point.y - pos.y;
+                    if (deltaY > 0.005f && deltaY <= maxRampStepUp && hit.point.y > bestY)
+                    {
+                        bestY = hit.point.y;
+                        foundHigherWalkable = true;
+                    }
+                }
+            }
+        }
+
+        if (foundHigherWalkable)
+        {
+            Vector3 liftedPos = new Vector3(pos.x, bestY, pos.z);
+            if (rb != null)
+            {
+                rb.position = liftedPos;
+                if (rb.linearVelocity.y < 0f)
+                    rb.linearVelocity = new Vector3(rb.linearVelocity.x, 0f, rb.linearVelocity.z);
+            }
+            else
+            {
+                transform.position = liftedPos;
+            }
+
+            if (cachedJumpModified != null)
+                cachedJumpModified.ClearDownwardVelocity();
+        }
     }
 
     // [ORIGINAL]
@@ -176,13 +260,16 @@ public class PlayerMovementModified : MonoBehaviour
 
         Vector3 basePos = rb != null ? rb.position : transform.position;
         float h = playerCollider.height;
-        Vector3 bottom = basePos + Vector3.up * (stepHeight + radius);
-        Vector3 top = basePos + Vector3.up * Mathf.Max(h - radius, stepHeight + radius);
+        // Clamp front-hit radius close to actual collider radius so narrow lane margins & ramp climbs don't false-hit
+        float effectiveRadius = playerCollider != null ? Mathf.Min(radius, Mathf.Max(playerCollider.radius + 0.08f, 0.25f)) : radius;
+        float effectiveStepHeight = Mathf.Max(stepHeight, 0.4f);
+        Vector3 bottom = basePos + Vector3.up * (effectiveStepHeight + effectiveRadius);
+        Vector3 top = basePos + Vector3.up * Mathf.Max(h - effectiveRadius, effectiveStepHeight + effectiveRadius);
 
-        if (Physics.CheckCapsule(bottom, top, radius * 0.95f, obstacleMask, QueryTriggerInteraction.Ignore))
+        if (Physics.CheckCapsule(bottom, top, effectiveRadius * 0.95f, obstacleMask, QueryTriggerInteraction.Ignore))
             return true;
 
-        return Physics.CapsuleCast(bottom, top, radius, Vector3.forward, out _, castDist, obstacleMask, QueryTriggerInteraction.Ignore);
+        return Physics.CapsuleCast(bottom, top, effectiveRadius, Vector3.forward, out _, castDist, obstacleMask, QueryTriggerInteraction.Ignore);
     }
 
     // [ORIGINAL]
@@ -260,10 +347,28 @@ public class PlayerMovementModified : MonoBehaviour
         ChunkManager.instance.chunksSpeed = 0f;
         ChunkManager.instance.accelarate = 0f;
 
+        // 1. Disable ragdoll physics and clear all bone velocities
         SetRagdoll(false);
-        playerAnimator.enabled = true;
-        GetComponent<CapsuleCollider>().enabled = true;
-        GetComponent<Rigidbody>().isKinematic = false;
+
+        // 2. Restore every bone's exact initial localPosition/localRotation/localScale so arms/hands never stay deformed
+        RestoreRigPose();
+
+        // 3. Reset player root physics cleanly
+        if (rb != null)
+        {
+            rb.isKinematic = false;
+            rb.linearVelocity = Vector3.zero;
+            rb.angularVelocity = Vector3.zero;
+            rb.position = transform.position;
+        }
+
+        if (cachedJumpModified == null)
+            cachedJumpModified = GetComponent<JumpModified>();
+        if (cachedJumpModified != null)
+            cachedJumpModified.ResetVerticalVelocity();
+
+        if (playerCollider != null)
+            playerCollider.enabled = true;
 
         CancelSlide();
         isSliding = false;
@@ -272,18 +377,54 @@ public class PlayerMovementModified : MonoBehaviour
         isChangingLane = false;
         isBouncingBack = false;
         stubmle = false;
+        stumbleTimer = 0f;
         currentLane = 1;
         previousLane = 1;
 
-        playerAnimator.ResetTrigger("Slide");
-        playerAnimator.ResetTrigger("Jump");
-        playerAnimator.ResetTrigger("Run");
+        // 4. Re-enable and Rebind Animator after pose restoration so it starts clean without twisted joints
+        if (playerAnimator != null)
+        {
+            playerAnimator.enabled = true;
+            playerAnimator.Rebind();
+            playerAnimator.ResetTrigger("Slide");
+            playerAnimator.ResetTrigger("Jump");
+            playerAnimator.ResetTrigger("Run");
+            playerAnimator.ResetTrigger("Stumble");
+            playerAnimator.Update(0f);
+        }
 
+        wasInIdle = false;
         UpdateIdleRandomizer();
-        playerAnimator.SetTrigger("Idle");
+        if (playerAnimator != null)
+            playerAnimator.SetTrigger("Idle");
 
         CameraShakeManager.instance.ReviveCamera();
         particle.SetActive(false);
+    }
+
+    private void RestoreRigPose()
+    {
+        if (rigTransforms == null) return;
+
+        for (int i = 0; i < rigTransforms.Length; i++)
+        {
+            Transform t = rigTransforms[i];
+            if (t == null) continue;
+            t.localPosition = rigInitialLocalPositions[i];
+            t.localRotation = rigInitialLocalRotations[i];
+            t.localScale = rigInitialLocalScales[i];
+        }
+
+        // Sync kinematic bone Rigidbodies to the restored bone transforms immediately
+        if (boneBodies != null)
+        {
+            foreach (var b in boneBodies)
+            {
+                if (b == null) continue;
+                b.position = b.transform.position;
+                b.rotation = b.transform.rotation;
+            }
+        }
     }
 
     public void NewRun()
@@ -307,11 +448,19 @@ public class PlayerMovementModified : MonoBehaviour
     {
         foreach (var b in boneBodies)
         {
+            if (b == null) continue;
+            if (!on && !b.isKinematic)
+            {
+                b.linearVelocity = Vector3.zero;
+                b.angularVelocity = Vector3.zero;
+            }
             b.isKinematic = !on;
             b.detectCollisions = on;
         }
         foreach (var c in boneColliders)
-            c.enabled = on;
+        {
+            if (c != null) c.enabled = on;
+        }
     }
 
 

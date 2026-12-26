@@ -30,9 +30,13 @@ public class ChunkManager : MonoBehaviour
 
     public float accelarate = 0.1f;
     public float maxChunkSpeed = 35f;
-    public float chunkOffset = 30f;
+    public float chunkOffset = 50f;
+    [Tooltip("Small overlap in meters between consecutive chunks to prevent hairline gaps under World Bend.")]
+    public float chunkSeamOverlap = 0.08f;
 
     private readonly Dictionary<GameObject, Rigidbody> cachedChunkBodies = new();
+    private float firstLoadedChunkZ;
+    private float EffectiveChunkStep => Mathf.Max(1f, chunkOffset - chunkSeamOverlap);
 
     private float localChunkSpd = 0f;
     private float localAccelerate = 0f;
@@ -86,31 +90,30 @@ public class ChunkManager : MonoBehaviour
 
     private void LoadStartingChunks()
     {
+        float step = EffectiveChunkStep;
         safeChunk.SetActive(true);
-        safeChunk.transform.position = new Vector3(0, 0, 20);
+        Vector3 safePos = new Vector3(0f, 0f, 20f);
+        safeChunk.transform.position = safePos;
+        Rigidbody safeRb = GetCachedChunkBody(safeChunk);
+        if (safeRb != null) safeRb.position = safePos;
 
-
+        firstLoadedChunkZ = safePos.z + step;
 
         for (int i = 0; i < activeChunk + 1; i++)
         {
-            int indx = Random.Range(0, Chunks.Count - 1);
-            Debug.Log($"{indx}");
+            if (Chunks.Count <= 0) break;
+
+            int indx = Random.Range(0, Chunks.Count);
             GameObject obj = Chunks[indx];
-            if (loadedChunks.Count > 0)
-            {
-                Vector3 lastActiveChPos = loadedChunks[loadedChunks.Count - 1].transform.position;
-                loadedChunks.Add(obj);
-                obj.SetActive(true);
-                obj.transform.position = new Vector3(lastActiveChPos.x, lastActiveChPos.y, lastActiveChPos.z + chunkOffset);
-                Chunks.RemoveAt(indx);
-            }
-            else
-            {
-                loadedChunks.Add(obj);
-                obj.SetActive(true);
-                obj.transform.position = new Vector3(0, 0, safeChunk.transform.position.z + 30);
-                Chunks.RemoveAt(indx);
-            }
+            Vector3 spawnPos = new Vector3(0f, 0f, firstLoadedChunkZ + i * step);
+
+            loadedChunks.Add(obj);
+            obj.SetActive(true);
+            obj.transform.position = spawnPos;
+            Rigidbody chunkRb = GetCachedChunkBody(obj);
+            if (chunkRb != null) chunkRb.position = spawnPos;
+
+            Chunks.RemoveAt(indx);
             obj.GetComponent<ChunkParent>().ActivateChunk();
         }
     }
@@ -122,7 +125,7 @@ public class ChunkManager : MonoBehaviour
         // FixedUpdate_Original();
     }
 
-    // [NEW] Uses Time.fixedDeltaTime, speed cap, and cached Rigidbodies (mobile-friendly, zero GetComponent per frame)
+    // [NEW] Uses Time.fixedDeltaTime, speed cap, locked seamless chunk spacing, and cached Rigidbodies
     private void FixedUpdate_New()
     {
         if (!startGame) return;
@@ -132,53 +135,70 @@ public class ChunkManager : MonoBehaviour
             chunksSpeed = maxChunkSpeed;
 
         float movement = chunksSpeed * Time.fixedDeltaTime;
+        float step = EffectiveChunkStep;
 
         ScoreManagerModified.instance.UpdateScore(Mathf.RoundToInt(movement * 10));
 
-        if (loadedChunks.Count < activeChunk + 1)
+        // Advance single authoritative anchor so consecutive chunks never drift or form gaps
+        firstLoadedChunkZ -= movement;
+
+        // Despawn oldest chunk(s) at the front of the queue once past -60
+        while (loadedChunks.Count > 0 && firstLoadedChunkZ < -60f)
         {
-            if (Chunks.Count <= 0) return;
+            GameObject oldest = loadedChunks[0];
+            oldest.GetComponent<ChunkParent>().HideChunk();
+            oldest.SetActive(false);
+            Chunks.Add(oldest);
+            loadedChunks.RemoveAt(0);
+            firstLoadedChunkZ += step;
+        }
 
-            int indx = Random.Range(0, Chunks.Count - 1);
+        // Spawn replacement chunk(s) locked exactly to the tail
+        while (loadedChunks.Count < activeChunk + 1 && Chunks.Count > 0)
+        {
+            int indx = Random.Range(0, Chunks.Count);
             GameObject obj = Chunks[indx];
+            Vector3 spawnPos = new Vector3(0f, 0f, firstLoadedChunkZ + loadedChunks.Count * step);
 
-            Vector3 lastActiveChPos = loadedChunks[loadedChunks.Count - 1].transform.position;
             loadedChunks.Add(obj);
             obj.SetActive(true);
-            obj.transform.position = new Vector3(lastActiveChPos.x, lastActiveChPos.y, lastActiveChPos.z + chunkOffset);
+            obj.transform.position = spawnPos;
+            Rigidbody spawnRb = GetCachedChunkBody(obj);
+            if (spawnRb != null) spawnRb.position = spawnPos;
+
             obj.GetComponent<ChunkParent>().ActivateChunk();
             Chunks.RemoveAt(indx);
         }
+
+        // Keep safeChunk locked right behind loadedChunks[0] (zero 1-frame desync)
         if (safeChunk != null && safeChunk.activeSelf)
         {
-            Vector3 pos = safeChunk.transform.position;
-            pos.z -= movement;
-            safeChunk.transform.position = pos;
-            if (pos.z < -60)
+            Vector3 safePos = new Vector3(0f, 0f, firstLoadedChunkZ - step);
+            Rigidbody safeRb = GetCachedChunkBody(safeChunk);
+            if (safeRb != null)
+                safeRb.MovePosition(safePos);
+            else
+                safeChunk.transform.position = safePos;
+
+            if (safePos.z < -60f)
             {
                 safeChunk.SetActive(false);
             }
         }
-        for (int i = loadedChunks.Count - 1; i >= 0; i--)
+
+        // Move every loaded chunk to its exact locked Z slot
+        for (int i = 0; i < loadedChunks.Count; i++)
         {
             GameObject chunkObj = loadedChunks[i];
-            Vector3 pos = chunkObj.transform.position;
-            pos.z -= movement;
+            Vector3 targetPos = new Vector3(0f, 0f, firstLoadedChunkZ + i * step);
 
             Rigidbody chunkRb = GetCachedChunkBody(chunkObj);
             if (chunkRb != null)
-                chunkRb.MovePosition(pos);
+                chunkRb.MovePosition(targetPos);
             else
-                chunkObj.transform.position = pos;
-
-            if (pos.z < -60)
-            {
-                chunkObj.GetComponent<ChunkParent>().HideChunk();
-                chunkObj.SetActive(false);
-                Chunks.Add(chunkObj);
-                loadedChunks.RemoveAt(i);
-            }
+                chunkObj.transform.position = targetPos;
         }
+
         BackgroundManager.instance.Move(movement - 0.001f);
     }
 
@@ -248,8 +268,11 @@ public class ChunkManager : MonoBehaviour
 
     #region CreateCoinsForChunks
     public GameObject coinPrefab;
-    public int initialPoolSize = 100;
+    public int initialPoolSize = 200;
     public float coinSpacing = 1.5f;
+    [Header("Arch Coin Settings")]
+    [Min(2f)] public float archLength = 14f;
+    [Min(0.5f)] public float archPeakHeight = 2.4f;
 
     public List<GameObject> coinPool = new();
     public List<GameObject> activeCoins = new();
@@ -279,13 +302,28 @@ public class ChunkManager : MonoBehaviour
         if (rentedBy.ContainsKey(owner))
             ReturnCoins(owner);
 
-        List<GameObject> rented = new(count);
-        count += Mathf.RoundToInt(chunksSpeed / 2f);
-        for (int i = 0; i < count; i++)
+        int finalCount = Mathf.Max(1, count);
+        List<GameObject> rented = new(finalCount);
+
+        // Compensate for non-uniform parent scale (e.g. scaled bus prefabs with lossyScale=(1.5,1.5,2.0))
+        // so coin spacing, arch length, and coin size stay consistent in world meters.
+        Vector3 parentScale = owner.lossyScale;
+        Vector3 invScale = new Vector3(
+            Mathf.Abs(parentScale.x) > 0.001f ? 1f / parentScale.x : 1f,
+            Mathf.Abs(parentScale.y) > 0.001f ? 1f / parentScale.y : 1f,
+            Mathf.Abs(parentScale.z) > 0.001f ? 1f / parentScale.z : 1f
+        );
+        Vector3 baseCoinScale = coinPrefab != null ? coinPrefab.transform.localScale : Vector3.one;
+
+        for (int i = 0; i < finalCount; i++)
         {
             GameObject coin = GetCoinFromPool();
             coin.transform.SetParent(owner, false);
-            coin.transform.localPosition = GetOffset(style, i, count);
+            coin.transform.localRotation = Quaternion.identity;
+            coin.transform.localScale = Vector3.Scale(baseCoinScale, invScale);
+
+            Vector3 worldOffset = GetOffset(style, i, finalCount);
+            coin.transform.localPosition = Vector3.Scale(worldOffset, invScale);
             coin.SetActive(true);
 
             activeCoins.Add(coin);
@@ -301,10 +339,12 @@ public class ChunkManager : MonoBehaviour
         if (!rentedBy.TryGetValue(owner, out List<GameObject> rented))
             return;
 
+        Vector3 baseCoinScale = coinPrefab != null ? coinPrefab.transform.localScale : Vector3.one;
         foreach (GameObject coin in rented)
         {
             coin.SetActive(false);
             coin.transform.SetParent(coinParent, false);
+            coin.transform.localScale = baseCoinScale;
             activeCoins.Remove(coin);
             coinOwner.Remove(coin);
             coinPool.Add(coin);
@@ -329,6 +369,8 @@ public class ChunkManager : MonoBehaviour
 
         coin.SetActive(false);
         coin.transform.SetParent(coinParent, false);
+        if (coinPrefab != null)
+            coin.transform.localScale = coinPrefab.transform.localScale;
         coinPool.Add(coin);
     }
     private GameObject GetCoinFromPool()
@@ -349,18 +391,11 @@ public class ChunkManager : MonoBehaviour
         {
             case CoinStyle.Arch:
                 {
-                    float g = Mathf.Abs(gravity);
-                    if (g < 0.01f || jumpHieght <= 0f)
-                        return new Vector3(0f, 0f, index * coinSpacing);
-
-                    float airTime = 2f * Mathf.Sqrt(2f * jumpHieght / g);
-                    float t = count > 1 ? index / (float)(count - 1) : 0f;
-                    float time = t * airTime;
-                    //Debug.Log($"Jump Height {jumpHieght}");
-
-                    float v0 = Mathf.Sqrt(2f * g * jumpHieght);
-                    float z = chunksSpeed * time;
-                    float y = v0 * time - 0.5f * g * time * time;
+                    // Full symmetric semicircle/parabola with bounded world-space length so it never stretches off chunks at high speed
+                    float t = count > 1 ? index / (float)(count - 1) : 0.5f;
+                    float z = t * archLength;
+                    float peak = archPeakHeight > 0f ? archPeakHeight : Mathf.Max(2f, jumpHieght);
+                    float y = 4f * peak * t * (1f - t);
 
                     return new Vector3(0f, y, z);
                 }

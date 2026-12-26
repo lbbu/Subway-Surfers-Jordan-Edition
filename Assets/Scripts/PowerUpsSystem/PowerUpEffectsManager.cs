@@ -39,7 +39,7 @@ namespace PowerUpsSystem
         [SerializeField, Min(1f)] private float skyCoinSpacing = 3f;
         [SerializeField] private float skyCoinStartZ = 14f;
         [SerializeField] private float skyCoinDespawnZ = -6f;
-        [SerializeField] private float[] skyCoinLaneX = { -4.5f, 0.5f, 4.5f };
+        [SerializeField] private float[] skyCoinLaneX = { -5f, 0f, 5f };
         [SerializeField, Min(2)] private int skyCoinLineLength = 8;
 
         private bool isCoffeePotActive;

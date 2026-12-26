@@ -23,6 +23,9 @@ public class JumpModified : MonoBehaviour
     [SerializeField] LayerMask whatIsGround;
     bool isGrounded;
 
+    public bool IsGrounded => isGrounded;
+    public bool IsAscendingJump => jumping && velocityY > 0.05f;
+
     private void Awake()
     {
         rb = GetComponent<Rigidbody>();
@@ -54,10 +57,12 @@ public class JumpModified : MonoBehaviour
         
         if (!PlayerMovementModified.isAllowToMove) { return; }
 
-        float rayLength = playerHeight * 0.5f + 0.01f;
-        isGrounded = Physics.Raycast(groundCheckPos.position, Vector3.down, rayLength, whatIsGround);
+        // Start ray slightly above feet so rising ramps never put the ray origin inside the ramp collider
+        Vector3 rayOrigin = groundCheckPos.position + Vector3.up * 0.25f;
+        float rayLength = playerHeight * 0.5f + 0.26f;
+        isGrounded = Physics.Raycast(rayOrigin, Vector3.down, rayLength, whatIsGround, QueryTriggerInteraction.Ignore);
 
-        Debug.DrawRay(groundCheckPos.position, Vector3.down * rayLength, isGrounded ? Color.green : Color.red);
+        Debug.DrawRay(rayOrigin, Vector3.down * rayLength, isGrounded ? Color.green : Color.red);
         // تصفير السرعة العمودية عند ملامسة الأرض
         if (isGrounded && velocityY < 0)
         {
@@ -125,6 +130,7 @@ public class JumpModified : MonoBehaviour
 
         if (isGrounded)
         {
+            // Only clamp downward velocity; preserve any positive upward ramp-climbing velocity
             if (rb.linearVelocity.y < 0f)
                 rb.linearVelocity = new Vector3(rb.linearVelocity.x, 0f, rb.linearVelocity.z);
             return;
@@ -132,6 +138,13 @@ public class JumpModified : MonoBehaviour
 
         velocityY += gravity * Time.fixedDeltaTime;
         rb.linearVelocity = new Vector3(rb.linearVelocity.x, velocityY, rb.linearVelocity.z);
+    }
+
+    public void ClearDownwardVelocity()
+    {
+        if (velocityY < 0f) velocityY = 0f;
+        if (rb != null && rb.linearVelocity.y < 0f)
+            rb.linearVelocity = new Vector3(rb.linearVelocity.x, 0f, rb.linearVelocity.z);
     }
 
     public void ResetVerticalVelocity()
