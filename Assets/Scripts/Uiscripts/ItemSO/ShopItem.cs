@@ -52,26 +52,21 @@ public class ShopItem : MonoBehaviour
         }
     }
 
-  public  void BuyItem(Item item)
+ public void BuyItem(Item item)
+{
+    Debug.Log("Current Coins: " + coins.instance.numofcoins);
+    Debug.Log("Item Price: " + item.itemPrice);
+
+    if (coins.instance.numofcoins >= item.itemPrice)
     {
-        
-       
-      
-        if(item!=null)
-        {
-            if(coins.instance.numofcoins>=item.itemPrice)
-            {
-                Inventory.instance.additem( item);
-                coins.instance.SpendCoins(item.itemPrice);
-            }
-        }
-   
-      
-        
-        
+        Debug.Log("Enough Coins!");
 
-
-           
+        Inventory.instance.additem(item);
+        coins.instance.SpendCoins(item.itemPrice);
     }
-  
+    else
+    {
+        Debug.Log("Not Enough Coins!");
+    }
+}
 }

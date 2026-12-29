@@ -1,6 +1,7 @@
 using UnityEngine;
 using System.Collections.Generic;
 using System.Linq;
+using UnityEngine.UI;
 
 public class Inventory : MonoBehaviour, IGameData
 {
@@ -10,26 +11,59 @@ public class Inventory : MonoBehaviour, IGameData
 
     public static List<Item> items = new();          // الأغراض اللي اللاعب ملكها
     public Dictionary<string, Item> itemsown = new();
-
-    private bool loaded = false;                     // هل انحمّلت البيانات؟
-
+    [SerializeField] private Button[] itemButtons; // أزرار عرض الأغراض في الـ UI
+    [SerializeField] private GameObject GroupItems;
+   private bool loaded = false;                     // هل انحمّلت البيانات؟
+ 
     private void Awake()
     {
         if (instance == null)
         {
             instance = this;
         }
-    }
+       
 
-    public void additem(Item item)
+    }
+    void Update()
     {
-        if (!itemsown.ContainsKey(item.itemIDName))
+        if(PlayerMovementModified.isAllowToMove==true)
         {
-            itemsown[item.itemIDName] = item;
-            items.Add(item);
+               GroupItems.SetActive(true);
+             
         }
     }
 
+ public void additem(Item item)
+{
+    if (!itemsown.ContainsKey(item.itemIDName))
+    {
+        itemsown[item.itemIDName] = item;
+        items.Add(item);
+
+        ShowItems();
+    }
+}
+   public void ShowItems()
+{
+    for (int i = 0; i < itemButtons.Length; i++)
+    {
+        itemButtons[i].gameObject.SetActive(false);
+    }
+   
+
+    foreach (var item in itemsown)
+    {
+        int index = allItems.FindIndex(
+            x => x.itemIDName == item.Key
+        );
+
+        if (index != -1 && index < itemButtons.Length)
+        {
+            itemButtons[index].gameObject.SetActive(true);
+        }
+    }
+}
+  
     public void SaveData(ref GameData data)
     {
         if (!loaded) return;   // لسا ما تحمّل، لا تمسح المحفوظ
@@ -43,21 +77,22 @@ public class Inventory : MonoBehaviour, IGameData
     }
 
     public void LoadData(GameData data)
+{
+    itemsown.Clear();
+    items.Clear();
+
+    foreach (string id in data.ownedItems)
     {
-        itemsown.Clear();
-        items.Clear();
+        Item item = allItems.FirstOrDefault(x => x.itemIDName == id);
 
-        foreach (string id in data.ownedItems)
+        if (item != null)
         {
-            Item item = allItems.FirstOrDefault(x => x.itemIDName == id);
-
-            if (item != null)
-            {
-                itemsown[id] = item;
-                items.Add(item);
-            }
+            itemsown[id] = item;
+            items.Add(item);
         }
-
-        loaded = true;
     }
+
+    loaded = true;
+    ShowItems();
+}
 }

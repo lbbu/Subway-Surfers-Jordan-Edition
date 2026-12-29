@@ -11,6 +11,7 @@ public class ScoreManagerModified : MonoBehaviour
     public int High; // 1 000 000 = 1
 
     const int Base = 1000000; //للقسمة 
+   
 
     public int HighScoreHigh;
     public int HighScoreLow;
@@ -21,6 +22,7 @@ public class ScoreManagerModified : MonoBehaviour
     [Header("UI-Elements")]
     public TextMeshProUGUI highestScore;
     public TextMeshProUGUI currentScore;
+     public TextMeshProUGUI  scoreText;
 
     private void Awake()
     {
@@ -63,6 +65,7 @@ public class ScoreManagerModified : MonoBehaviour
         int scoreAddition = Mathf.RoundToInt(amount * scoreModifier);
         //Debug.Log($" Score Manager{scoreAddition}");
         AddScore(scoreAddition);
+        scoreText.text = currentScore.text;
         UpdateScoreTexts();
         CheckHighScore();
     }
