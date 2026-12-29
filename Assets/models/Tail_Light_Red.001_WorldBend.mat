@@ -59,6 +59,7 @@ Material:
     - _QueueControl: 0
     - _QueueOffset: 0
     - _Smoothness: 0.84999996
+    - _XRMotionVectorsPass: 1
     m_Colors:
     - _BaseColor: {r: 0.74999994, g: 0.04, b: 0.04, a: 1}
     - _EmissionColor: {r: 0.31351295, g: 0.0018575852, b: 0.0018575852, a: 0.6}
