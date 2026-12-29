@@ -9,6 +9,8 @@ using UnityEngine.UIElements;
 public class ManagerUi : MonoBehaviour
 {
 [SerializeField] private GameObject textplay;
+[SerializeField] private GameObject HideMain;
+
 bool isopen;
 
 
@@ -23,6 +25,14 @@ bool isopen;
  
     StartCoroutine(fadetext());
    }
+   void Update()
+    {
+        if(PlayerMovementModified.isAllowToMove==true)
+      {
+        HideMain.SetActive(false);
+      }
+        
+    }
 public void ShowPanels(GameObject panel)
 {
   
@@ -46,8 +56,7 @@ public void hidpanel()
        
         
           Trastion.instance.Exit();
-      
-        
+    
      
     }
 
@@ -77,5 +86,6 @@ public void hidpanel()
     }
         }
     }
+    
     
 }

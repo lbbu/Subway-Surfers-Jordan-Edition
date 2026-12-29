@@ -37,7 +37,7 @@ public class PlayerMovementModified : MonoBehaviour
     Rigidbody rb;
 
     // متغير عام للتحكم بحركة اللاعب (يمكن استخدامه لإيقاف اللعبة عند الخسارة)
-    public static bool isAllowToMove;
+    public  static bool isAllowToMove;
 
     // متغير عام لمعرفة ما إذا كان اللاعب يتزحلق (لتجنب تداخل الحركات)
     // تم جعله public static لكي تتمكن من قراءته في سكريبت القفز إذا احتجت لذلك

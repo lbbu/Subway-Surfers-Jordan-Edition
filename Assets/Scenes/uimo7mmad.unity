@@ -439,7 +439,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.08078788, y: 0.897}
   m_AnchorMax: {x: 0.08078788, y: 0.897}
-  m_AnchoredPosition: {x: 48.63867, y: -45.770752}
+  m_AnchoredPosition: {x: 52.63867, y: -118.77075}
   m_SizeDelta: {x: 29.560059, y: 30}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &55899224
@@ -4180,7 +4180,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: 0.9211426, y: 182.71599}
+  m_AnchoredPosition: {x: 0.9211426, y: 182.71512}
   m_SizeDelta: {x: 1268.158, y: 0}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &1006087065
@@ -6940,7 +6940,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Image
   m_Material: {fileID: 0}
-  m_Color: {r: 1, g: 1, b: 1, a: 1}
+  m_Color: {r: 1, g: 0.94746387, b: 0.87358487, a: 1}
   m_RaycastTarget: 1
   m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
   m_Maskable: 1
