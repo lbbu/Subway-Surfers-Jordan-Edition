@@ -1,20 +1,16 @@
-using Newtonsoft.Json.Bson;
 using UnityEngine;
 
 public class GameManager : MonoBehaviour
 {
     public static GameManager instance;
 
-
     public GameObject deathMenu;
     public GameObject mainMenu;
-
-
-
+    public GameObject gameplayHud;
 
     private void Awake()
     {
-        if(instance == null)
+        if (instance == null)
         {
             instance = this;
             DontDestroyOnLoad(gameObject);
@@ -25,28 +21,66 @@ public class GameManager : MonoBehaviour
         }
     }
 
-
     public void ShowDeathMenu()
     {
-        deathMenu.SetActive(true);
-        HideMainMenu();
-        Debug.Log($"[ShowDeathMenu] DeathMenu set active to {deathMenu.activeSelf}");
+        if (deathMenu != null)
+        {
+            deathMenu.SetActive(true);
+        }
+
+        if (mainMenu != null)
+        {
+            mainMenu.SetActive(false);
+        }
+
+        CloseOpenPopupPanels();
     }
 
     public void ShowMainMenu()
     {
-        mainMenu.SetActive(true);
+        if (mainMenu != null)
+        {
+            mainMenu.SetActive(true);
+        }
+
         HideDeathMenu();
+
+        if (gameplayHud != null)
+        {
+            gameplayHud.SetActive(false);
+        }
+
+        CloseOpenPopupPanels();
     }
 
     public void HideDeathMenu()
     {
-        deathMenu.SetActive(false);
-        Debug.Log($"DeathMenu set active to {deathMenu.activeSelf}");
+        if (deathMenu != null)
+        {
+            deathMenu.SetActive(false);
+        }
     }
 
     public void HideMainMenu()
     {
-        mainMenu.SetActive(false);
+        if (mainMenu != null)
+        {
+            mainMenu.SetActive(false);
+        }
+
+        if (gameplayHud != null)
+        {
+            gameplayHud.SetActive(true);
+        }
+
+        CloseOpenPopupPanels();
+    }
+
+    private static void CloseOpenPopupPanels()
+    {
+        if (Trastion.instance != null)
+        {
+            Trastion.instance.Exit();
+        }
     }
 }

@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::PowerUpsSystem.PowerUpUpgradeData
   upgradeID: magnet
   displayName: Magnet
-  icon: {fileID: 0}
+  icon: {fileID: 4877825377717948546, guid: 2751d8b074465b647b9bfa453efe65ff, type: 3}
   maxLevel: 20
   baseDuration: 8
   durationPerLevel: 1
