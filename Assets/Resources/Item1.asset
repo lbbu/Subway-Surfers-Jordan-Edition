@@ -14,6 +14,6 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Item
   itemName: Item1
   itemIDName: first
-  itemImage: {fileID: 0}
+  itemImage: {fileID: 7916849341262119460, guid: d64052dd8de299c46b6b00768989c729, type: 3}
   itemPrefab: {fileID: 0}
   itemPrice: 200

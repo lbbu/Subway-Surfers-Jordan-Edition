@@ -35,6 +35,12 @@ public class Inventory : MonoBehaviour, IGameData
         }
     }
 
+    public bool CanAcquire(Item item)
+    {
+        return loaded && item && !string.IsNullOrWhiteSpace(item.itemIDName)
+            && !itemsown.ContainsKey(item.itemIDName) && allItems.Contains(item);
+    }
+
     public void additem(Item item)
     {
         if (item == null || string.IsNullOrEmpty(item.itemIDName)) return;

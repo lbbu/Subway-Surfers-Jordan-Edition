@@ -1,66 +1,74 @@
 using System.Collections.Generic;
+using TMPro;
+using PowerUpsSystem;
 using UnityEngine;
 using UnityEngine.UI;
-using TMPro;
 
 public class ShopItem : MonoBehaviour
 {
     public List<Item> items = new();
+    [SerializeField] private List<Button> buyButtons = new();
+    [SerializeField] private TMP_Text[] priceText = System.Array.Empty<TMP_Text>();
 
-    [Header("UI")]
-    [SerializeField] private List<Button> buyButtons;
-    [SerializeField] private TMP_Text[] priceText;
-
-    private GameData data;
-    public ShopItem instance;
-
-    void Start()
+    private void Start()
     {
-        data = ManagerGame.instance != null ? ManagerGame.instance.gamedata : null;
-        ShowPrices();
-        SetupButtons();
-    }
-
-    private void ShowPrices()
-    {
-        if (items == null || priceText == null) return;
-
-        for (int i = 0; i < items.Count && i < priceText.Length; i++)
+        for (int i = 0; i < items.Count && i < buyButtons.Count; i++)
         {
-            if (items[i] != null && priceText[i] != null)
-            {
-                priceText[i].text = items[i].itemPrice.ToString();
-            }
+            Item item = items[i];
+            if (item && buyButtons[i])
+                buyButtons[i].onClick.AddListener(() => BuyItem(item));
         }
+        RefreshItems();
     }
 
-    private void SetupButtons()
+    private void OnEnable()
     {
-        if (items == null || buyButtons == null) return;
+        if (UpgradesManager.Instance)
+            UpgradesManager.Instance.OnPowerUpUpgraded += OnUpgradePurchased;
+        RefreshItems();
+    }
+
+    private void OnDisable()
+    {
+        if (UpgradesManager.Instance)
+            UpgradesManager.Instance.OnPowerUpUpgraded -= OnUpgradePurchased;
+    }
+
+    private void OnUpgradePurchased(PowerUpUpgradeData upgrade, int level)
+    {
+        // Persist the wallet alongside the upgrade and update item affordability.
+        if (ManagerGame.instance) ManagerGame.instance.SaveSystem();
+        RefreshItems();
+    }
+
+    private void RefreshItems()
+    {
+        if (!Inventory.instance || !coins.instance) return;
 
         for (int i = 0; i < items.Count && i < buyButtons.Count; i++)
         {
-            if (buyButtons[i] != null && items[i] != null)
-            {
-                Item item = items[i];
-                buyButtons[i].onClick.RemoveAllListeners();
-                buyButtons[i].onClick.AddListener(() => BuyItem(item));
-            }
+            Item item = items[i];
+            if (!item || !buyButtons[i]) continue;
+
+            bool owned = !string.IsNullOrWhiteSpace(item.itemIDName)
+                && Inventory.instance.itemsown.ContainsKey(item.itemIDName);
+            buyButtons[i].interactable = Inventory.instance.CanAcquire(item)
+                && item.itemPrice > 0 && coins.instance.GetCoins() >= item.itemPrice;
+            if (i < priceText.Length && priceText[i])
+                priceText[i].text = owned ? "Owned" : item.itemPrice.ToString();
         }
     }
 
     public void BuyItem(Item item)
     {
-        if (item == null || coins.instance == null || Inventory.instance == null)
-            return;
+        if (!item || !items.Contains(item) || item.itemPrice <= 0) return;
+        if (!Inventory.instance || !coins.instance || !ManagerGame.instance) return;
+        if (!Inventory.instance.CanAcquire(item) || !coins.instance.SpendCoins(item.itemPrice)) return;
 
-        if (coins.instance.SpendCoins(item.itemPrice))
-        {
-            Inventory.instance.additem(item);
-            if (ManagerGame.instance != null)
-            {
-                ManagerGame.instance.SaveSystem();
-            }
-        }
+        Inventory.instance.additem(item);
+        ManagerGame.instance.SaveSystem();
+        RefreshItems();
+        var upgrades = GetComponentInChildren<UpgradeShopUI>();
+        if (upgrades) upgrades.RefreshAll();
     }
 }
