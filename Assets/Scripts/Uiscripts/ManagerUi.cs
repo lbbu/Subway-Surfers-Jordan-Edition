@@ -1,91 +1,76 @@
 using UnityEngine;
 using TMPro;
 using System.Collections;
-using UnityEngine.SceneManagement;
-using UnityEngine.UI;
-using Unity.VisualScripting;
-using UnityEngine.UIElements;
 
 public class ManagerUi : MonoBehaviour
 {
-[SerializeField] private GameObject textplay;
-[SerializeField] private GameObject HideMain;
+    [SerializeField] private GameObject textplay;
+    [SerializeField] private TextMeshProUGUI textui;
 
-bool isopen;
+    private float duration = 2f;
 
-
-
-[SerializeField]private TextMeshProUGUI textui;
-
-  private float duration=2f;
-    
-
-   void Start()
-   {
- 
-    StartCoroutine(fadetext());
-   }
-   void Update()
+    void Start()
     {
-        if(PlayerMovementModified.isAllowToMove==true)
-      {
-        HideMain.SetActive(false);
-      }
-        
+        if (textui != null)
+        {
+            StartCoroutine(fadetext());
+        }
     }
-public void ShowPanels(GameObject panel)
-{
-  
 
-    if (!isopen)
+    public void ShowPanels(GameObject panel)
     {
+        if (panel == null || Trastion.instance == null)
+        {
+            return;
+        }
+
+        if (Trastion.instance.Current == panel)
+        {
+            hidpanel();
+            return;
+        }
+
         Trastion.instance.ShowPanel(panel);
-       
-    }
-    else
-    {
-       hidpanel();
-       
-    }
-isopen = !isopen;
-
-}
-   
-public void hidpanel()
-    {
-       
-        
-          Trastion.instance.Exit();
-    
-     
     }
 
-
-
-     IEnumerator fadetext()
+    public void hidpanel()
     {
-        while(true)
+        if (Trastion.instance != null)
         {
-        float time=0f;
-        if(textui!=null)
+            Trastion.instance.Exit();
+        }
+    }
+
+    IEnumerator fadetext()
+    {
+        while (true)
         {
-            Color color = textui.color;
-            while (time<duration)
+            if (textui == null)
             {
-                
-            
-            
-            color.a=Mathf.Lerp(1f,0f,time/duration);
-           textui.color = color;
-            time +=Time.deltaTime;
-            yield return null;
-        }
-        color.a=0;
-      textui.color=color;
+                yield return null;
+                continue;
+            }
 
-    }
+            float time = 0f;
+            Color color = textui.color;
+            while (time < duration)
+            {
+                if (textui == null) yield break;
+                color.a = Mathf.Lerp(1f, 0.25f, time / duration);
+                textui.color = color;
+                time += Time.deltaTime;
+                yield return null;
+            }
+
+            time = 0f;
+            while (time < duration)
+            {
+                if (textui == null) yield break;
+                color.a = Mathf.Lerp(0.25f, 1f, time / duration);
+                textui.color = color;
+                time += Time.deltaTime;
+                yield return null;
+            }
         }
     }
-    
-    
 }

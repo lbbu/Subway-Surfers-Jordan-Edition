@@ -7,67 +7,83 @@ public class Inventory : MonoBehaviour, IGameData
 {
     public static Inventory instance;
 
-    [SerializeField] private List<Item> allItems;   // كل أغراض اللعبةـ Inspector
+    [SerializeField] private List<Item> allItems = new();   // كل أغراض اللعبة - Inspector
 
-    public static List<Item> items = new();          // الأغراض اللي اللاعب ملكها
+    public static List<Item> items = new();                 // الأغراض اللي اللاعب ملكها
     public Dictionary<string, Item> itemsown = new();
-    [SerializeField] private Button[] itemButtons; // أزرار عرض الأغراض في الـ UI
+    [SerializeField] private Button[] itemButtons;          // أزرار عرض الأغراض في الـ UI
     [SerializeField] private GameObject GroupItems;
-   private bool loaded = false;                     // هل انحمّلت البيانات؟
- 
+    private bool loaded = false;                            // هل انحمّلت البيانات؟
+
     private void Awake()
     {
         if (instance == null)
         {
             instance = this;
         }
-       
-
     }
+
     void Update()
     {
-        if(PlayerMovementModified.isAllowToMove==true)
+        if (GroupItems != null)
         {
-               GroupItems.SetActive(true);
-             
+            bool shouldShow = PlayerMovementModified.isAllowToMove;
+            if (GroupItems.activeSelf != shouldShow)
+            {
+                GroupItems.SetActive(shouldShow);
+            }
         }
     }
 
- public void additem(Item item)
-{
-    if (!itemsown.ContainsKey(item.itemIDName))
+    public bool CanAcquire(Item item)
     {
-        itemsown[item.itemIDName] = item;
-        items.Add(item);
-
-        ShowItems();
+        return loaded && item && !string.IsNullOrWhiteSpace(item.itemIDName)
+            && !itemsown.ContainsKey(item.itemIDName) && allItems.Contains(item);
     }
-}
-   public void ShowItems()
-{
-    for (int i = 0; i < itemButtons.Length; i++)
-    {
-        itemButtons[i].gameObject.SetActive(false);
-    }
-   
 
-    foreach (var item in itemsown)
+    public void additem(Item item)
     {
-        int index = allItems.FindIndex(
-            x => x.itemIDName == item.Key
-        );
+        if (item == null || string.IsNullOrEmpty(item.itemIDName)) return;
 
-        if (index != -1 && index < itemButtons.Length)
+        if (!itemsown.ContainsKey(item.itemIDName))
         {
-            itemButtons[index].gameObject.SetActive(true);
+            itemsown[item.itemIDName] = item;
+            items.Add(item);
+
+            ShowItems();
         }
     }
-}
-  
+
+    public void ShowItems()
+    {
+        if (itemButtons == null || itemButtons.Length == 0) return;
+
+        for (int i = 0; i < itemButtons.Length; i++)
+        {
+            if (itemButtons[i] != null)
+            {
+                itemButtons[i].gameObject.SetActive(false);
+            }
+        }
+
+        if (allItems == null) return;
+
+        foreach (var item in itemsown)
+        {
+            int index = allItems.FindIndex(x => x != null && x.itemIDName == item.Key);
+
+            if (index != -1 && index < itemButtons.Length && itemButtons[index] != null)
+            {
+                itemButtons[index].gameObject.SetActive(true);
+            }
+        }
+    }
+
     public void SaveData(ref GameData data)
     {
-        if (!loaded) return;   // لسا ما تحمّل، لا تمسح المحفوظ
+        if (!loaded || data == null) return;   // لسا ما تحمّل، لا تمسح المحفوظ
 
+        if (data.ownedItems == null) data.ownedItems = new List<string>();
         data.ownedItems.Clear();
 
         foreach (var item in itemsown)
@@ -77,22 +93,25 @@ public class Inventory : MonoBehaviour, IGameData
     }
 
     public void LoadData(GameData data)
-{
-    itemsown.Clear();
-    items.Clear();
-
-    foreach (string id in data.ownedItems)
     {
-        Item item = allItems.FirstOrDefault(x => x.itemIDName == id);
+        itemsown.Clear();
+        items.Clear();
 
-        if (item != null)
+        if (data != null && data.ownedItems != null && allItems != null)
         {
-            itemsown[id] = item;
-            items.Add(item);
-        }
-    }
+            foreach (string id in data.ownedItems)
+            {
+                Item item = allItems.FirstOrDefault(x => x != null && x.itemIDName == id);
 
-    loaded = true;
-    ShowItems();
-}
+                if (item != null)
+                {
+                    itemsown[id] = item;
+                    items.Add(item);
+                }
+            }
+        }
+
+        loaded = true;
+        ShowItems();
+    }
 }

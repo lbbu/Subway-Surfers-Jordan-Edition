@@ -1,14 +1,12 @@
-﻿using System;
+using System;
 using UnityEngine;
 
 public class JumpModified : MonoBehaviour
 {
-    public float jumpHeight = 2f;
-    public float jumpForce = 10f;
-    public float timeToJumpApex = 0.4f;
+    [Min(0.1f)] public float jumpHeight = 2f;
+    [SerializeField, Min(0.1f)] private float ascentGravity = 19.6f;
+    [SerializeField, Min(1f)] private float fallMultiplier = 2f;
 
-    private float gravity;
-    private float jumpVelocity;
     private float velocityY;
     private Rigidbody rb;
     private bool jumpRequested; // متغير لالتقاط الإدخال
@@ -16,10 +14,9 @@ public class JumpModified : MonoBehaviour
     private bool leftGround = false;
     [SerializeField] private Animator playerAnimator;
 
-
     [Header("Ground Check")]
     [SerializeField] Transform groundCheckPos;
-    [SerializeField] float playerHeight;
+    [SerializeField, Min(0f)] private float groundTolerance = 0.13f;
     [SerializeField] LayerMask whatIsGround;
     bool isGrounded;
 
@@ -29,9 +26,6 @@ public class JumpModified : MonoBehaviour
     private void Awake()
     {
         rb = GetComponent<Rigidbody>();
-        CalculateGravityAndJumpVelocity();
-        ChunkManager.instance.jumpHieght = jumpHeight;
-        ChunkManager.instance.gravity = Mathf.Abs(gravity);
         if (!playerAnimator)
             playerAnimator = GetComponent<Animator>();
         rb.useGravity = false; // إيقاف جاذبية يونيتي لمنع التعارض
@@ -39,44 +33,52 @@ public class JumpModified : MonoBehaviour
 
     private void Start()
     {
-        
-
+        ChunkManager.instance.jumpHieght = jumpHeight;
+        ChunkManager.instance.gravity = ascentGravity;
         Swipe.Instance.OnSwipeUp += HandleSwipeUp;
+    }
 
-
+    private void OnDestroy()
+    {
+        if (Swipe.Instance) Swipe.Instance.OnSwipeUp -= HandleSwipeUp;
     }
 
     private void HandleSwipeUp(object sender, EventArgs e)
     {
-        //Debug.Log($"[HandleSwipeUp] Event Swipe UP Recived!");
-        jumpRequested = true;
+        if (PlayerMovementModified.isAllowToMove && !PlayerMovementModified.isSlideFalling)
+            jumpRequested = true;
     }
 
     private void FixedUpdate()
     {
-        
+
         if (!PlayerMovementModified.isAllowToMove) { return; }
 
         // Start ray slightly above feet so rising ramps never put the ray origin inside the ramp collider
         Vector3 rayOrigin = groundCheckPos.position + Vector3.up * 0.25f;
-        float rayLength = playerHeight * 0.5f + 0.26f;
-        isGrounded = Physics.Raycast(rayOrigin, Vector3.down, rayLength, whatIsGround, QueryTriggerInteraction.Ignore);
+        float dt = Time.fixedDeltaTime;
+        float gravity = velocityY > 0f ? ascentGravity : ascentGravity * fallMultiplier;
+        float nextVelocity = velocityY - gravity * dt;
+        float contactDistance = groundTolerance + 0.25f;
+        // The feet can travel farther than the contact tolerance in one step off a bus.
+        float probeDistance = Mathf.Max(contactDistance, rayOrigin.y - rb.position.y - nextVelocity * dt);
+        bool hitSurface = Physics.Raycast(rayOrigin, Vector3.down, out RaycastHit hit,
+            probeDistance, whatIsGround, QueryTriggerInteraction.Ignore);
+        isGrounded = velocityY <= 0f && hitSurface && hit.distance <= contactDistance;
 
-        Debug.DrawRay(rayOrigin, Vector3.down * rayLength, isGrounded ? Color.green : Color.red);
-        // تصفير السرعة العمودية عند ملامسة الأرض
-        if (isGrounded && velocityY < 0)
+        if (hitSurface && nextVelocity < 0f)
         {
-            velocityY = 0;
+            float gap = Mathf.Max(0f, rb.position.y - hit.point.y);
+            nextVelocity = Mathf.Max(nextVelocity, -gap / dt);
         }
-        
-        ApplyGravity();
-        //Debug.Log($"Method stops here{isGrounded}");
+
+        ApplyGravity(nextVelocity);
         // تنفيذ القفز
-        if (isGrounded && jumpRequested)
+        if (isGrounded && jumpRequested && !PlayerMovementModified.isSlideFalling)
         {
             HandleJumpInput();
-            jumpRequested = false; // إلغاء الطلب إذا مر الوقت وهو على الأرض
         }
+        jumpRequested = false;
 
         if (jumping)
         {
@@ -86,7 +88,6 @@ public class JumpModified : MonoBehaviour
             }
             else if (leftGround && velocityY <= 0)
             {
-                //Debug.Log($"[jump] landed");
                 jumping = false;
                 leftGround = false;
                 isGrounded = true;
@@ -95,32 +96,25 @@ public class JumpModified : MonoBehaviour
         }
     }
 
-    private void CalculateGravityAndJumpVelocity()
+    private float LaunchSpeed()
     {
-        gravity = -9.8f;
-        jumpVelocity = Mathf.Sqrt(2f * Mathf.Abs(gravity) * jumpHeight);
+        // Compensate for applying the launch speed for one full physics step.
+        return Mathf.Sqrt(2f * ascentGravity * jumpHeight)
+            - 0.5f * ascentGravity * Time.fixedDeltaTime;
     }
 
     private void HandleJumpInput()
     {
-        //Debug.Log($"[HandleJumpInput] JUMP!");
         playerAnimator.ResetTrigger("Run");
         playerAnimator.ResetTrigger("Slide");
         playerAnimator.SetTrigger("Jump");
-        velocityY = jumpVelocity;
+        velocityY = LaunchSpeed();
+        isGrounded = false;
         rb.linearVelocity = new Vector3(rb.linearVelocity.x, velocityY, rb.linearVelocity.z);
         jumping = true;
     }
 
-    private void ApplyGravity()
-    {
-        // --- TOGGLE: Comment NEW and uncomment ORIGINAL to revert ---
-        ApplyGravity_New();
-        // ApplyGravity_Original();
-    }
-
-    // [NEW] Uses Time.fixedDeltaTime inside FixedUpdate and pauses gravity during controlled slide fast-drop
-    private void ApplyGravity_New()
+    private void ApplyGravity(float nextVelocity)
     {
         if (PlayerMovementModified.isSlideFalling)
         {
@@ -130,13 +124,14 @@ public class JumpModified : MonoBehaviour
 
         if (isGrounded)
         {
-            // Only clamp downward velocity; preserve any positive upward ramp-climbing velocity
+            velocityY = 0f;
+            // Keep positive velocity from the ramp follower.
             if (rb.linearVelocity.y < 0f)
                 rb.linearVelocity = new Vector3(rb.linearVelocity.x, 0f, rb.linearVelocity.z);
             return;
         }
 
-        velocityY += gravity * Time.fixedDeltaTime;
+        velocityY = nextVelocity;
         rb.linearVelocity = new Vector3(rb.linearVelocity.x, velocityY, rb.linearVelocity.z);
     }
 
@@ -150,18 +145,12 @@ public class JumpModified : MonoBehaviour
     public void ResetVerticalVelocity()
     {
         velocityY = 0f;
+        isGrounded = false;
+        jumpRequested = false;
         jumping = false;
         leftGround = false;
         if (rb != null)
             rb.linearVelocity = new Vector3(rb.linearVelocity.x, 0f, rb.linearVelocity.z);
-    }
-
-    // [ORIGINAL]
-    private void ApplyGravity_Original()
-    {
-        if (isGrounded) { return; } // الاعتماد على Raycast بدلاً من الارتفاع الثابت
-        velocityY += gravity * Time.deltaTime;
-        rb.linearVelocity = new Vector3(rb.linearVelocity.x, velocityY, rb.linearVelocity.z);
     }
 
     public void GoBackToRunning()

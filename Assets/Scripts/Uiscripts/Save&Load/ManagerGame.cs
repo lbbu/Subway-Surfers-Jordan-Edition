@@ -32,12 +32,28 @@ public class ManagerGame : MonoBehaviour
     {
         this.datahandler = new FileDatahandle(
             Application.persistentDataPath,
-            fileName
+            string.IsNullOrWhiteSpace(fileName) ? "savedata.json" : fileName
         );
 
-        this.datapresistanceObject = FindAllDataPersistenceData();//مكان الحفض
+        this.datapresistanceObject = FindAllDataPersistenceData();
 
         LoadSystem();
+    }
+
+    private void OnApplicationPause(bool pauseStatus)
+    {
+        if (pauseStatus && datahandler != null && gamedata != null)
+        {
+            SaveSystem();
+        }
+    }
+
+    private void OnApplicationQuit()
+    {
+        if (datahandler != null && gamedata != null)
+        {
+            SaveSystem();
+        }
     }
 
     public void NewGame()
@@ -51,18 +67,34 @@ public class ManagerGame : MonoBehaviour
 
     public void SaveSystem()
     {
-        foreach (IGameData datapersistanceObj in datapresistanceObject)
+        if (datahandler == null || gamedata == null)
         {
-            datapersistanceObj.SaveData(ref gamedata);
+            return;
         }
 
-        Debug.Log("Saved coins count = " + gamedata.coins);
+        if (datapresistanceObject == null)
+        {
+            datapresistanceObject = FindAllDataPersistenceData();
+        }
+
+        foreach (IGameData datapersistanceObj in datapresistanceObject)
+        {
+            if (datapersistanceObj != null)
+            {
+                datapersistanceObj.SaveData(ref gamedata);
+            }
+        }
 
         datahandler.Save(gamedata);
     }
 
     public void LoadSystem()
     {
+        if (datahandler == null)
+        {
+            return;
+        }
+
         this.gamedata = datahandler.Load();
 
         if (this.gamedata == null)
@@ -70,19 +102,24 @@ public class ManagerGame : MonoBehaviour
             NewGame();
         }
 
-        foreach (IGameData datapersistanceObj in datapresistanceObject)
+        if (datapresistanceObject == null)
         {
-            datapersistanceObj.LoadData(gamedata);
+            datapresistanceObject = FindAllDataPersistenceData();
         }
 
-        Debug.Log("Loaded coin count = " + gamedata.coins);
-        Debug.Log("Loaded data from: " + datahandler.dataDirPath );
+        foreach (IGameData datapersistanceObj in datapresistanceObject)
+        {
+            if (datapersistanceObj != null)
+            {
+                datapersistanceObj.LoadData(gamedata);
+            }
+        }
     }
 
     private List<IGameData> FindAllDataPersistenceData()
     {
         IEnumerable<IGameData> datapresistanceObject =
-            FindObjectsOfType<MonoBehaviour>().OfType<IGameData>();
+            FindObjectsByType<MonoBehaviour>(FindObjectsInactive.Include, FindObjectsSortMode.None).OfType<IGameData>();
 
         return new List<IGameData>(datapresistanceObject);
     }

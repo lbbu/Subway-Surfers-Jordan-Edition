@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::PowerUpsSystem.PowerUpUpgradeData
   upgradeID: coffee_pot
   displayName: Coffee Pot
-  icon: {fileID: 0}
+  icon: {fileID: 7916849341262119460, guid: d64052dd8de299c46b6b00768989c729, type: 3}
   maxLevel: 20
   baseDuration: 5
   durationPerLevel: 1

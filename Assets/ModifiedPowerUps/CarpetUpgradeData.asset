@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::PowerUpsSystem.PowerUpUpgradeData
   upgradeID: flying_carpet
   displayName: Flying Carpet
-  icon: {fileID: 0}
+  icon: {fileID: 21300000, guid: 5b4a088cd4328244cb51f00bb2253b91, type: 3}
   maxLevel: 20
   baseDuration: 6
   durationPerLevel: 1

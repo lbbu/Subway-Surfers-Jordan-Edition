@@ -1,36 +1,45 @@
-
+using System.Collections.Generic;
 using UnityEngine;
 using TMPro;
-using Unity.VisualScripting;
-using System.Globalization;
 
 public class coins : MonoBehaviour, IGameData
 {
-    private bool collected = false;
     public static coins instance;
 
     [SerializeField] private TextMeshProUGUI coinText;
-   public int numofcoins = 0;
-   void Awake()
+    [SerializeField] private List<TextMeshProUGUI> extraCoinTexts = new();
+    public int numofcoins = 0;
+
+    void Awake()
     {
-        if(instance==null)
+        if (instance == null)
         {
-            instance=this;
+            instance = this;
+        }
+        else if (instance != this)
+        {
+            enabled = false;
+            return;
         }
     }
-  
-public void addcoin()
-{
-    numofcoins++;
 
-    if (coinText != null)
+    private void Start()
     {
-        coinText.text = numofcoins.ToString();
+        RefreshCoinUI();
     }
- 
 
-   
-}
+    public void addcoin()
+    {
+        numofcoins++;
+        RefreshCoinUI();
+    }
+
+    public void AddCoins(int amount)
+    {
+        if (amount <= 0) return;
+        numofcoins += amount;
+        RefreshCoinUI();
+    }
 
     public int GetCoins()
     {
@@ -45,30 +54,41 @@ public void addcoin()
         }
 
         numofcoins -= amount;
-
-        if (coinText != null)
-        {
-            coinText.text = numofcoins.ToString();
-        }
-
+        RefreshCoinUI();
         return true;
     }
 
-public void LoadData(GameData data)
-{
-    numofcoins = data.coins;
-
-    if (coinText != null)
+    public void RefreshCoinUI()
     {
-        coinText.text = numofcoins.ToString();
+        string value = numofcoins.ToString();
+
+        if (coinText != null)
+        {
+            coinText.text = value;
+        }
+
+        if (extraCoinTexts != null)
+        {
+            for (int i = 0; i < extraCoinTexts.Count; i++)
+            {
+                if (extraCoinTexts[i] != null)
+                {
+                    extraCoinTexts[i].text = value;
+                }
+            }
+        }
     }
-   
-}
+
+    public void LoadData(GameData data)
+    {
+        if (data == null) return;
+        numofcoins = data.coins;
+        RefreshCoinUI();
+    }
 
     public void SaveData(ref GameData data)
     {
-
+        if (data == null) return;
         data.coins = numofcoins;
-      
     }
 }

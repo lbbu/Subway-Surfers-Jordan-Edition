@@ -58,6 +58,14 @@ public class ScoreManagerModified : MonoBehaviour
     {
         Low = 0;
         High = 0;
+        bonusScore = 0;
+        displayedScore = 0;
+        countTween?.Kill();
+        hideSeq?.Kill();
+        moveBonusTween?.Kill();
+        if (bonusScoreText != null) bonusScoreText.alpha = 0f;
+        if (addBonusText != null) addBonusText.alpha = 0f;
+        UpdateScoreTexts();
     }
 
     public void UpdateScore(int amount)
@@ -65,8 +73,11 @@ public class ScoreManagerModified : MonoBehaviour
         int scoreAddition = Mathf.RoundToInt(amount * scoreModifier);
         //Debug.Log($" Score Manager{scoreAddition}");
         AddScore(scoreAddition);
-        scoreText.text = currentScore.text;
         UpdateScoreTexts();
+        if (scoreText != null && currentScore != null)
+        {
+            scoreText.text = currentScore.text;
+        }
         CheckHighScore();
     }
 
@@ -97,7 +108,10 @@ public class ScoreManagerModified : MonoBehaviour
 
     public void UpdateScoreTexts()
     {
-        currentScore.text = Display();
+        if (currentScore != null)
+        {
+            currentScore.text = Display();
+        }
     }
 
     // D6 for (high = 3 and low = 1222) it makes the shown value = (3 001 222) rather than (31222)

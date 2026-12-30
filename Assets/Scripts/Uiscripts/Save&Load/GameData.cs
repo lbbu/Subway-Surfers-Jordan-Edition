@@ -9,6 +9,8 @@ public class GameData
     public int coins;
     public long startTicks = 0;
     public bool[] rewardClaimed;
+    public bool[] unlockedRunners;
+    public int equippedRunner;
 
     public List<string> ownedItems = new();
 
