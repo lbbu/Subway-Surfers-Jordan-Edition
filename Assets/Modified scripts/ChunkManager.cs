@@ -57,6 +57,7 @@ public class ChunkManager : MonoBehaviour
     }
     public void MoveChunks()
     {
+        ScoreManagerModified.instance.BeginRun();
         chunksSpeed = localChunkSpd;
         accelarate = localAccelerate;
         startGame = true;

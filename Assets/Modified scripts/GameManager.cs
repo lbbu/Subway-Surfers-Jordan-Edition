@@ -23,6 +23,7 @@ public class GameManager : MonoBehaviour
 
     public void ShowDeathMenu()
     {
+        if (ScoreManagerModified.instance) ScoreManagerModified.instance.AwaitRunDecision();
         if (deathMenu != null)
         {
             deathMenu.SetActive(true);

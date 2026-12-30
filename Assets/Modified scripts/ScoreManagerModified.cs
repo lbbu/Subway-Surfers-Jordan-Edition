@@ -1,4 +1,4 @@
-﻿using TMPro;
+using TMPro;
 using UnityEngine;
 using DG.Tweening;
 
@@ -17,6 +17,72 @@ public class ScoreManagerModified : MonoBehaviour
     public int HighScoreLow;
 
     public float scoreModifier = 1.0f;
+
+    public long RunScore => High * 1_000_000L + Low;
+
+    private string runId;
+    private string accountScope;
+    private bool awaitingDecision;
+    private const string CheckpointPrefix = "RiftNode.Leaderboard.Death.";
+
+    public void BeginRun()
+    {
+        if (runId == null)
+        {
+            runId = System.Guid.NewGuid().ToString("N");
+            accountScope = LeaderboardService.AccountScope;
+        }
+        else if (awaitingDecision)
+        {
+            // A continuation uses the same run ID and keeps the score.
+            ClearCheckpoint();
+        }
+    }
+
+    public void AwaitRunDecision()
+    {
+        if (runId == null || awaitingDecision || accountScope == null) return;
+        awaitingDecision = true;
+        // Android may terminate a suspended app while the death menu is open.
+        PlayerPrefs.SetString(CheckpointPrefix + accountScope, runId + ":" + RunScore);
+        PlayerPrefs.Save();
+    }
+
+    private void ClearCheckpoint()
+    {
+        if (!awaitingDecision) return;
+        awaitingDecision = false;
+        PlayerPrefs.DeleteKey(CheckpointPrefix + accountScope);
+        PlayerPrefs.Save();
+    }
+
+    private void RecoverAbandonedRun()
+    {
+        var scope = LeaderboardService.AccountScope;
+        if (scope == null) return;
+        string key = CheckpointPrefix + scope;
+        if (!PlayerPrefs.HasKey(key)) return;
+        string[] data = PlayerPrefs.GetString(key).Split(':');
+        if (data.Length == 2 && System.Guid.TryParseExact(data[0], "N", out _) &&
+            long.TryParse(data[1], out long score))
+            LeaderboardService.Record(scope, data[0], score);
+        PlayerPrefs.DeleteKey(key);
+        PlayerPrefs.Save();
+    }
+
+    private void FinishRun()
+    {
+        if (runId == null) return;
+        LeaderboardService.Record(accountScope, runId, RunScore);
+        ClearCheckpoint();
+        runId = null;
+        accountScope = null;
+    }
+
+    private void OnApplicationQuit()
+    {
+        if (instance == this) FinishRun();
+    }
 
 
     [Header("UI-Elements")]
@@ -38,6 +104,7 @@ public class ScoreManagerModified : MonoBehaviour
     }
     void Start()
     {
+        RecoverAbandonedRun();
         startPos = bonusScoreText.rectTransform.anchoredPosition;
         bonusScoreText.alpha = 0f;
         addBonusText.alpha = 0f;
@@ -56,6 +123,7 @@ public class ScoreManagerModified : MonoBehaviour
 
     public void NewGame()
     {
+        FinishRun();
         Low = 0;
         High = 0;
         bonusScore = 0;
@@ -71,8 +139,12 @@ public class ScoreManagerModified : MonoBehaviour
     public void UpdateScore(int amount)
     {
         int scoreAddition = Mathf.RoundToInt(amount * scoreModifier);
-        //Debug.Log($" Score Manager{scoreAddition}");
-        AddScore(scoreAddition);
+        CreditScore(scoreAddition);
+    }
+
+    private void CreditScore(int amount)
+    {
+        AddScore(amount);
         UpdateScoreTexts();
         if (scoreText != null && currentScore != null)
         {
@@ -146,6 +218,8 @@ public class ScoreManagerModified : MonoBehaviour
     {
         if (amount <= 0) return;
 
+        // Credit immediately so restarting, reviving or killing a tween cannot lose points.
+        CreditScore(amount);
         bonusScore += amount;
 
         var rt = bonusScoreText.rectTransform;
@@ -195,7 +269,7 @@ public class ScoreManagerModified : MonoBehaviour
             .Append(bonusScoreText.DOFade(0f, 0f))
             .OnComplete(() =>
             {
-                AddToCurrentScore(bonusScore);
+                AnimateBonus(bonusScore);
                 bonusScore = 0;
                 displayedScore = 0;
             })
@@ -205,13 +279,18 @@ public class ScoreManagerModified : MonoBehaviour
     Sequence moveBonusTween;
     public void AddToCurrentScore(int bonus)
     {
+        CreditScore(bonus);
+        AnimateBonus(bonus);
+    }
+
+    private void AnimateBonus(int bonus)
+    {
         addBonusText.rectTransform.position = bonusScoreText.rectTransform.position;
         addBonusText.alpha = 1f;
         addBonusText.text = bonus.ToString();
         moveBonusTween = DOTween.Sequence();
 
         moveBonusTween.Append(addBonusText.rectTransform.DOMove(currentScore.rectTransform.position, 0.1f))
-           .AppendCallback(() => AddScore(bonus))                          
            .Append(currentScore.rectTransform.DOScale(1.2f, 0.2f))
            .Append(currentScore.rectTransform.DOScale(1f, 0.1f))           
            .OnComplete(() => addBonusText.alpha = 0f)                      

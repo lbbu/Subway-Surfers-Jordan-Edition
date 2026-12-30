@@ -62,6 +62,16 @@ public sealed class MainMenuLayout : MonoBehaviour
         SetSound(enable);
     }
 
+    public void OpenStudioInstagram()
+    {
+        Application.OpenURL("https://www.instagram.com/riftnode_studio/");
+    }
+
+    public void OpenStudioLinkedIn()
+    {
+        Application.OpenURL("https://www.linkedin.com/company/riftnodestudio/");
+    }
+
     private void SetSound(bool enable)
     {
         if (AudioManager.Instance && AudioManager.Instance.PlayerAudio)
